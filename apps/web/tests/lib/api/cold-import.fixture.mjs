@@ -9,7 +9,9 @@ assert.equal(process.versions.bun, undefined);
 registerHooks({
   resolve(specifier, context, nextResolve) {
     return nextResolve(
-      ['next/headers', 'next/navigation'].includes(specifier) ? `${specifier}.js` : specifier,
+      ['next/headers', 'next/navigation', 'next/server'].includes(specifier)
+        ? `${specifier}.js`
+        : specifier,
       context,
     );
   },

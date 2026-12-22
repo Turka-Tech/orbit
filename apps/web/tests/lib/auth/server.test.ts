@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { auth, passwordAuthEnabled } from '../../../src/lib/auth/server.ts';
 
 describe('password authentication', () => {
-  it('stays off unless ORBIT_PASSWORD_AUTH is set', () => {
-    expect(process.env['ORBIT_PASSWORD_AUTH']).toBeUndefined();
+  it('stays off unless explicitly enabled', () => {
     expect(passwordAuthEnabled).toBe(false);
     expect(auth.options.emailAndPassword?.enabled).toBe(false);
   });

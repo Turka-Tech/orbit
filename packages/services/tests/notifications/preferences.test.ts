@@ -28,4 +28,26 @@ describe('defaultPreferences Slack rollout', () => {
         .every((preference) => preference.enabled),
     ).toBe(true);
   });
+
+  it('defaults push to high-signal issue and comment notifications', () => {
+    const preferences = defaultPreferences().filter((preference) => preference.channel === 'push');
+    expect(
+      preferences.filter((preference) => preference.enabled).map((entry) => entry.type),
+    ).toEqual(
+      expect.arrayContaining([
+        'issue_assigned',
+        'issue_created',
+        'issue_status_changed',
+        'issue_due_date_changed',
+        'comment_replied',
+        'mention',
+      ]),
+    );
+    expect(preferences.find((preference) => preference.type === 'issue_updated')?.enabled).toBe(
+      false,
+    );
+    expect(preferences.find((preference) => preference.type === 'comment_created')?.enabled).toBe(
+      false,
+    );
+  });
 });

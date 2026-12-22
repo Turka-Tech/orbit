@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { forbidden } from '@orbit/shared/errors';
 import { ORIGIN_CLIENT_ID_HEADER, type SyncAction } from '@orbit/shared/events';
 import { z } from 'zod';
+import type { DeferredWork } from '../../../src/lib/background/work.ts';
 
 const published: SyncAction[][] = [];
+const deferred: DeferredWork[] = [];
 const publishOutcome: { fail: boolean } = { fail: false };
 
 const publishDeltas = mock((actions: readonly SyncAction[]) => {
@@ -18,6 +20,9 @@ mock.module('@orbit/core', () => ({ ...core, publishDeltas }));
 
 const requestHeaders = new Headers();
 mock.module('next/headers', () => ({ headers: () => Promise.resolve(requestHeaders) }));
+mock.module('@/lib/background/defer.ts', () => ({
+  deferWork: (work: DeferredWork) => deferred.push(work),
+}));
 
 const { cachedJson, errorResponse, publish, readJson } = await import(
   '../../../src/lib/api/handler.ts'
@@ -40,6 +45,7 @@ function action(overrides: Partial<SyncAction> = {}): SyncAction {
 
 beforeEach(() => {
   published.length = 0;
+  deferred.length = 0;
   publishOutcome.fail = false;
   requestHeaders.delete(ORIGIN_CLIENT_ID_HEADER);
 });
@@ -174,6 +180,29 @@ describe('publish stamps the writing tab so its own echo can be suppressed', () 
 
     await expect(publish([action()])).resolves.toBeUndefined();
     expect(published).toHaveLength(1);
+  });
+
+  it('schedules push delivery after a notification is inserted', async () => {
+    await publish([action({ action: 'insert', model: 'notification', modelId: 'notification_1' })]);
+
+    expect(deferred).toEqual([{ kind: 'notification-push-delivery' }]);
+  });
+
+  it('does not schedule push delivery for notification updates or unrelated inserts', async () => {
+    await publish([
+      action({ action: 'update', model: 'notification', modelId: 'notification_1' }),
+      action({ action: 'insert', model: 'issue', modelId: 'issue_2' }),
+    ]);
+
+    expect(deferred).toEqual([]);
+  });
+
+  it('schedules push delivery even when realtime publishing fails', async () => {
+    publishOutcome.fail = true;
+
+    await publish([action({ action: 'insert', model: 'notification', modelId: 'notification_1' })]);
+
+    expect(deferred).toEqual([{ kind: 'notification-push-delivery' }]);
   });
 });
 

@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { and, db, eq, schema } from '@orbit/db';
 import { DEDUPE_WINDOW_MS } from '@orbit/services/notifications';
 import type { SyncAction } from '@orbit/shared/events';
 import { scopes } from '@orbit/shared/events';
+import { randomUUIDv7 } from '@orbit/shared/utils';
 import { createComment } from '../../src/content/comment-service.ts';
 import { createDocComment } from '../../src/content/doc-comment-service.ts';
 import { createDoc, updateDoc } from '../../src/content/doc-service.ts';
@@ -17,8 +18,23 @@ import { createIssue, updateIssue } from '../../src/work/issue-service.ts';
 let workspace: Workspace;
 let grace: Awaited<ReturnType<typeof addMember>>;
 let linus: Awaited<ReturnType<typeof addMember>>;
+const previousPushEnvironment = {
+  PUSH_VAPID_SUBJECT: process.env['PUSH_VAPID_SUBJECT'],
+  PUSH_VAPID_PUBLIC_KEY: process.env['PUSH_VAPID_PUBLIC_KEY'],
+  PUSH_VAPID_PRIVATE_KEY: process.env['PUSH_VAPID_PRIVATE_KEY'],
+};
+
+afterAll(() => {
+  for (const [key, value] of Object.entries(previousPushEnvironment)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
 
 beforeEach(async () => {
+  process.env['PUSH_VAPID_SUBJECT'] = 'mailto:notifications@example.com';
+  process.env['PUSH_VAPID_PUBLIC_KEY'] = 'A'.repeat(87);
+  process.env['PUSH_VAPID_PRIVATE_KEY'] = 'A'.repeat(43);
   await resetDatabase();
   workspace = await createWorkspace('Nova');
   grace = await addMember(workspace, 'member', { name: 'Grace' });
@@ -60,6 +76,16 @@ async function rowsAbout(userId: string, entityId: string) {
       ),
     );
   return rows;
+}
+
+async function subscribeToPush(userId: string): Promise<void> {
+  await db.insert(schema.notificationPushSubscription).values({
+    id: randomUUIDv7(),
+    userId,
+    endpoint: `https://fcm.googleapis.com/fcm/send/${randomUUIDv7()}`,
+    p256dh: 'A'.repeat(87),
+    auth: 'A'.repeat(22),
+  });
 }
 
 async function newIssue(title = 'Ship the hub', description = '') {
@@ -247,6 +273,20 @@ describe('mentions in an issue description', () => {
 });
 
 describe('assignment and status', () => {
+  it('notifies issue reviewers when an unassigned issue is created', async () => {
+    const { issue } = await createIssue(workspace.admin, {
+      teamId: workspace.teamId,
+      title: 'Ship the hub',
+      assigneeId: null,
+      reviewerIds: [grace.user.id],
+    });
+
+    const rows = await inboxOf(grace.user.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.type).toBe('issue_created');
+    expect(rows[0]?.url).toBe(`/issue/${issue.identifier}`);
+  });
+
   it('notifies the assignee when the issue is created', async () => {
     const { issue } = await createIssue(workspace.admin, {
       teamId: workspace.teamId,
@@ -286,6 +326,64 @@ describe('assignment and status', () => {
     expect(
       (await inboxOf(workspace.admin.userId)).filter((row) => row.type === 'issue_status_changed'),
     ).toHaveLength(0);
+  });
+
+  it('queues push alerts for In Progress and Ready for Review status changes', async () => {
+    const issue = await newIssue();
+    await createComment(grace.principal, issue.id, { body: 'Following this issue.' });
+    await subscribeToPush(grace.user.id);
+    const started = workspace.states.find((state) => state.category === 'started');
+    const review = workspace.states.find((state) => state.category === 'review');
+    if (started === undefined || review === undefined) {
+      throw new Error('Expected started and review workflow states.');
+    }
+
+    await updateIssue(workspace.admin, issue.id, { stateId: started.id });
+    await ageNotifications(grace.user.id);
+    await updateIssue(workspace.admin, issue.id, { stateId: review.id });
+
+    const deliveries = await db
+      .select({ type: schema.notification.type })
+      .from(schema.notificationDelivery)
+      .innerJoin(
+        schema.notification,
+        eq(schema.notification.id, schema.notificationDelivery.notificationId),
+      )
+      .where(
+        and(
+          eq(schema.notificationDelivery.userId, grace.user.id),
+          eq(schema.notificationDelivery.channel, 'push'),
+          eq(schema.notification.entityId, issue.id),
+        ),
+      );
+    expect(deliveries).toEqual([
+      { type: 'issue_status_changed' },
+      { type: 'issue_status_changed' },
+    ]);
+  });
+
+  it('notifies issue subscribers when the due date changes', async () => {
+    const issue = await newIssue();
+    await createComment(grace.principal, issue.id, { body: 'Following this issue.' });
+
+    await updateIssue(workspace.admin, issue.id, { dueDate: '2026-12-31' });
+
+    const rows = (await inboxOf(grace.user.id)).filter(
+      (row) => row.type === 'issue_due_date_changed',
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.body).toContain('2026-12-31');
+  });
+
+  it('notifies issue subscribers about ordinary issue edits', async () => {
+    const issue = await newIssue();
+    await createComment(grace.principal, issue.id, { body: 'Following this issue.' });
+
+    await updateIssue(workspace.admin, issue.id, { title: 'Ship the realtime hub' });
+
+    const rows = (await inboxOf(grace.user.id)).filter((row) => row.type === 'issue_updated');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.body).toContain('title');
   });
 });
 

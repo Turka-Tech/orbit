@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
+import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
 import { type Database, schema, type Transaction } from '@orbit/db';
 import {
   emailEnabledByDefault,
@@ -31,12 +32,14 @@ import {
 } from '../slack/notification-threads.ts';
 import { lockNotificationSubjectAccess } from './conversation-access.ts';
 import { reserveNotificationEmail } from './email-budget.ts';
+import { channelEnabledByDefault } from './preferences.ts';
+import { pushVapidConfiguration, removeExpiredPushSubscription } from './push.ts';
 
 type Delivery = typeof schema.notificationDelivery.$inferSelect;
 type Thread = typeof schema.slackNotificationThread.$inferSelect;
 type Source = typeof schema.notificationSourceEvent.$inferSelect;
 type ProviderDatabase = Database | Transaction;
-type Channel = 'slack_dm' | 'slack' | 'email';
+type Channel = 'slack_dm' | 'slack' | 'email' | 'push';
 
 const LEASE_MS = 5 * 60_000;
 const IDEMPOTENCY_MS = 23 * 60 * 60_000;
@@ -82,6 +85,7 @@ interface Prepared extends Claim {
   readonly token: string | null;
   readonly channelId: string | null;
   readonly email: ReturnType<typeof storedNotificationEmailSchema.parse> | null;
+  readonly pushSubscription: PushSubscription | null;
 }
 
 function threadIdentity(delivery: Delivery) {
@@ -302,12 +306,45 @@ async function claimEmail(tx: Transaction, candidate: Delivery, now: Date): Prom
   return claimed === undefined ? null : { delivery: claimed, thread: null };
 }
 
+async function claimPush(tx: Transaction, candidate: Delivery, now: Date): Promise<Claim | null> {
+  const [delivery] = await tx
+    .select()
+    .from(schema.notificationDelivery)
+    .where(
+      and(
+        eq(schema.notificationDelivery.id, candidate.id),
+        isNull(schema.notificationDelivery.deduplicatedIntoDeliveryId),
+      ),
+    )
+    .for('update', { skipLocked: true });
+  if (
+    delivery === undefined ||
+    !['pending', 'failed', 'processing'].includes(delivery.status) ||
+    delivery.availableAt > now ||
+    (delivery.status === 'processing' &&
+      (delivery.leaseExpiresAt === null || delivery.leaseExpiresAt > now))
+  )
+    return null;
+  const [claimed] = await tx
+    .update(schema.notificationDelivery)
+    .set({
+      status: 'processing',
+      claimToken: randomUUIDv7(now),
+      claimedAt: now,
+      leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+      providerRequestId: delivery.providerRequestId ?? `notification/${delivery.id}`,
+    })
+    .where(eq(schema.notificationDelivery.id, delivery.id))
+    .returning();
+  return claimed === undefined ? null : { delivery: claimed, thread: null };
+}
+
 async function claimCandidate(database: ProviderDatabase, candidate: Delivery, now: Date) {
-  return await database.transaction(async (tx) =>
-    candidate.channel === 'email'
-      ? await claimEmail(tx, candidate, now)
-      : await claimSlack(tx, candidate, now),
-  );
+  return await database.transaction(async (tx) => {
+    if (candidate.channel === 'email') return await claimEmail(tx, candidate, now);
+    if (candidate.channel === 'push') return await claimPush(tx, candidate, now);
+    return await claimSlack(tx, candidate, now);
+  });
 }
 
 function sourceSubjectId(source: Source): string | undefined {
@@ -706,10 +743,7 @@ async function recipientPreflight(
     )
     .for('share');
   if (
-    !(
-      preference?.enabled ??
-      (delivery.channel !== 'email' || emailEnabledByDefault(event?.type ?? ''))
-    ) ||
+    !(preference?.enabled ?? channelEnabledByDefault(delivery.channel, event?.type ?? '')) ||
     event === undefined ||
     event.userId !== delivery.userId ||
     event.sourceEventId !== delivery.sourceEventId
@@ -724,6 +758,62 @@ async function recipientPreflight(
   return delivery.channel === 'email'
     ? await recipientEmail(tx, delivery, event)
     : { error: null, email: null };
+}
+
+async function pushSubscriptionForDelivery(
+  tx: Transaction,
+  delivery: Delivery,
+): Promise<PushSubscription | null> {
+  const [subscription] = await tx
+    .select()
+    .from(schema.notificationPushSubscription)
+    .where(
+      and(
+        eq(schema.notificationPushSubscription.id, delivery.destinationId ?? ''),
+        eq(schema.notificationPushSubscription.userId, delivery.userId ?? ''),
+      ),
+    )
+    .for('share');
+  if (subscription === undefined) return null;
+  return {
+    endpoint: subscription.endpoint,
+    expirationTime: subscription.expirationTime,
+    keys: { auth: subscription.auth, p256dh: subscription.p256dh },
+  };
+}
+
+interface ProviderDestination extends SlackDestination {
+  readonly pushSubscription: PushSubscription | null;
+}
+
+async function providerDestination(
+  tx: Transaction,
+  delivery: Delivery,
+  subject: ProviderSubject,
+): Promise<ProviderDestination> {
+  if (delivery.channel === 'email') {
+    return {
+      token: null,
+      channelId: null,
+      error: null,
+      draining: false,
+      pushSubscription: null,
+    };
+  }
+  if (delivery.channel === 'push') {
+    const pushSubscription = await pushSubscriptionForDelivery(tx, delivery);
+    let error: string | null = null;
+    if (pushSubscription === null) error = 'push_subscription_unavailable';
+    else if (pushVapidConfiguration() === null) error = 'push_configuration_unavailable';
+    return {
+      token: null,
+      channelId: null,
+      error,
+      draining: false,
+      pushSubscription,
+    };
+  }
+  return { ...(await slackDestination(tx, delivery, subject)), pushSubscription: null };
 }
 
 function threadClaimIsCurrent(thread: Thread | null, delivery: Delivery) {
@@ -806,10 +896,7 @@ async function preflight(
     const allowed = await subjectAllowed(tx, delivery, subject);
     const relevance = await subjectRelevance(tx, delivery, subject);
     const content = providerContent(delivery, subject, relevance.details);
-    const destination =
-      delivery.channel === 'email'
-        ? { token: null, channelId: null, error: null, draining: false }
-        : await slackDestination(tx, delivery, subject);
+    const destination = await providerDestination(tx, delivery, subject);
     const recipient = await recipientPreflight(tx, delivery, content.event);
     const thread = claim.thread === null ? null : await lockThread(tx, delivery);
     const [current] = await tx
@@ -864,6 +951,7 @@ async function preflight(
           token: destination.token,
           channelId: destination.channelId,
           email: recipient.email,
+          pushSubscription: destination.pushSubscription,
         };
   });
 }
@@ -1003,6 +1091,8 @@ async function deliverClaim(
   const fetch = options.fetch ?? globalThis.fetch;
   if (prepared.delivery.channel === 'email')
     return await deliverEmail(database, prepared, fetch, now);
+  if (prepared.delivery.channel === 'push')
+    return await deliverPush(database, prepared, fetch, now);
   try {
     const client = new SlackClient({ token: prepared.token ?? '', fetch });
     const channel =
@@ -1026,6 +1116,77 @@ async function deliverClaim(
       : 0;
   } catch (error) {
     await finalizeSlackFailure(database, prepared, error, now);
+    return 0;
+  }
+}
+
+async function deliverPush(
+  database: ProviderDatabase,
+  prepared: Prepared,
+  fetch: typeof globalThis.fetch,
+  now: () => Date,
+): Promise<number> {
+  if (prepared.pushSubscription === null) return 0;
+  const configuration = pushVapidConfiguration();
+  if (configuration === null) {
+    await finalize(
+      database,
+      prepared,
+      { status: 'unavailable', error: 'push_configuration_unavailable' },
+      now,
+    );
+    return 0;
+  }
+  try {
+    const payload = notificationProviderPayloadSchema.parse(prepared.payload);
+    const request = await buildPushPayload(
+      {
+        data: {
+          title: payload.title,
+          body: payload.body,
+          url: payload.url,
+          tag: prepared.delivery.notificationId ?? prepared.delivery.id,
+        },
+        options: { ttl: 60 * 60, urgency: 'normal' },
+      },
+      prepared.pushSubscription,
+      configuration,
+    );
+    const response = await fetch(prepared.pushSubscription.endpoint, {
+      ...request,
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status === 404 || response.status === 410) {
+      await removeExpiredPushSubscription(
+        prepared.delivery.destinationId ?? '',
+        prepared.delivery.userId ?? '',
+        database,
+      );
+      await finalize(
+        database,
+        prepared,
+        { status: 'unavailable', error: `push_subscription_http_${response.status}` },
+        now,
+      );
+      return 0;
+    }
+    if (!response.ok) {
+      const permanent = [400, 401, 403, 413, 422].includes(response.status);
+      await finalize(
+        database,
+        prepared,
+        {
+          status: permanent ? 'unavailable' : 'failed',
+          error: `push_http_${response.status}`,
+        },
+        now,
+      );
+      return 0;
+    }
+    return (await finalize(database, prepared, { status: 'delivered' }, now)) ? 1 : 0;
+  } catch {
+    await finalize(database, prepared, { status: 'failed', error: 'push_result_unconfirmed' }, now);
     return 0;
   }
 }
@@ -1128,7 +1289,7 @@ export async function deliverNotificationProviders(
   const deadline = options.deadlineAt ?? new Date(now().getTime() + 270_000);
   const limit = Math.min(100, Math.max(0, Math.floor(options.limit ?? 100)));
   const concurrency = Math.min(5, Math.max(1, Math.floor(options.concurrency ?? 5)));
-  const channels = [...(options.channels ?? ['slack_dm', 'slack', 'email'])];
+  const channels = [...(options.channels ?? ['slack_dm', 'slack', 'email', 'push'])];
   if (channels.length === 0 || limit === 0) return 0;
   let delivered = 0;
   let attempted = 0;

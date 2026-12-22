@@ -14,7 +14,7 @@ These screenshots use a local demo workspace, not production member data.
 | Activity | Inbox grouping | Personal delivery |
 | --- | --- | --- |
 | PR comments, inline comments, reviews, review requests, merges, closes and failed checks | One conversation per repository and PR | Authorized author, reviewer or linked-issue audience, according to event and preferences |
-| Issue comments, replies, mentions and other activity | One issue activity conversation | Relevant assignees, creators, subscribers or mentioned people |
+| Issue comments, replies, mentions, creation, due dates and other edits | One issue activity conversation | Relevant assignees, reviewers, subscribers or mentioned people |
 | Issue assignments, status and priority changes | Separate issue status conversation | The event's authorized audience |
 | Document comments, replies, mentions and document changes | One document activity conversation | Relevant authors, subscribers or mentioned people who can still read the document |
 | Project updates and other supported events | Their canonical subject conversation | The event's authorized audience |
@@ -45,7 +45,7 @@ J/K move through conversations, U toggles read, H snoozes and Backspace dismisse
 The history retains links to the original update and its Orbit subject.
 Access is checked again for list, history, mutations and provider delivery.
 
-## Slack and email
+## Slack, email and browser push
 
 Slack uses one root per integration, Slack workspace/app, destination and
 conversation. Later events are compact replies in that thread, with broadcast
@@ -73,9 +73,21 @@ footer shown above. The Slack client's final layout can differ.
 Notification email uses Resend and a verified address. Neither Slack nor email
 is recorded as delivered until the provider confirms a message identity.
 
+Browser push uses one VAPID key pair and a subscription for each registered
+browser. People enable a browser and choose event types under **Settings >
+Notifications > Push**. Assignments, issue creation, status moves into In
+Progress or Ready for Review, due date changes, mentions, replies and review
+requests are enabled by default. General comments and routine issue edits can be
+turned on per event type. A provider response of 404 or 410 removes that browser
+subscription.
+
+New push deliveries are attempted after the notification write commits. The
+durable delivery queue preserves retries, and the scheduled notification worker
+continues to sweep retryable deliveries every minute.
+
 | Delivery state | Meaning |
 | --- | --- |
-| `pending` | Queued for the worker |
+| `pending` | Waiting for an immediate attempt or a later retry |
 | `processing` | Owned by a time-limited claim |
 | `failed` | Definitive retryable failure, waiting for backoff |
 | `delivered` | Provider confirmation recorded |

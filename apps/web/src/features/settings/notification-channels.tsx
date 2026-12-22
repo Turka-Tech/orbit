@@ -7,9 +7,10 @@ import {
   NOTIFICATION_TYPES,
   type NotificationChannel,
   type NotificationType,
+  pushEnabledByDefault,
 } from '@orbit/shared/constants';
 import { Bell, ChevronRight, Inbox, Mail, MessageSquare } from 'lucide-react';
-import { type ComponentType, useId, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { Collapsible } from '@/components/ui/collapsible.tsx';
 import { Input } from '@/components/ui/input.tsx';
@@ -98,6 +99,116 @@ export interface NotificationChannelsProps {
   readonly slackDm: SlackDmAvailability;
   readonly emailEnabled?: boolean;
   readonly digestEnabled?: boolean;
+  readonly pushAvailable?: boolean;
+  readonly pushPublicKey?: string | null;
+}
+
+function applicationServerKey(value: string): Uint8Array<ArrayBuffer> {
+  const base64 = value.replaceAll('-', '+').replaceAll('_', '/');
+  const decoded = window.atob(base64);
+  const bytes = new Uint8Array(decoded.length);
+  for (let index = 0; index < decoded.length; index += 1) {
+    bytes[index] = decoded.charCodeAt(index);
+  }
+  return bytes;
+}
+
+function PushSubscriptionControl(props: { readonly publicKey: string | null }) {
+  const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [supported, setSupported] = useState(true);
+
+  useEffect(() => {
+    if (
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      typeof Notification === 'undefined'
+    ) {
+      setSupported(false);
+      return;
+    }
+    let active = true;
+    const readSubscription = async () => {
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      const subscription = await registration?.pushManager.getSubscription();
+      if (active) setEnabled(subscription !== null && subscription !== undefined);
+    };
+    readSubscription().catch(() => {
+      if (active) setSupported(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function toggle(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      if (props.publicKey === null) throw new Error('Push delivery is not configured.');
+      const registration = await navigator.serviceWorker.register('/orbit-push-worker.js');
+      if (enabled) {
+        const subscription = await registration.pushManager.getSubscription();
+        if (subscription !== null) {
+          await apiRequest('/api/notifications/push-subscriptions', {
+            method: 'DELETE',
+            body: { endpoint: subscription.endpoint },
+          });
+          await subscription.unsubscribe();
+        }
+        setEnabled(false);
+      } else {
+        if (typeof Notification === 'undefined') {
+          throw new Error('This browser does not support notifications.');
+        }
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted')
+          throw new Error('Allow browser notifications to enable push.');
+        const subscription =
+          (await registration.pushManager.getSubscription()) ??
+          (await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: applicationServerKey(props.publicKey),
+          }));
+        await apiRequest('/api/notifications/push-subscriptions', {
+          method: 'POST',
+          body: subscription.toJSON(),
+        });
+        setEnabled(true);
+      }
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1 px-3 pb-3 pl-14">
+      <p className="text-muted text-xs">
+        {supported
+          ? 'Register this browser to receive push alerts on this device.'
+          : 'This browser does not support push notifications.'}
+      </p>
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" size="sm" disabled={!supported || busy} onClick={toggle}>
+          {pushActionLabel(busy, enabled)}
+        </Button>
+        {enabled && <span className="text-muted text-xs">This browser is registered.</span>}
+      </div>
+      {error !== null && (
+        <p className="text-danger text-xs" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function pushActionLabel(busy: boolean, enabled: boolean): string {
+  if (busy) return 'Working…';
+  return enabled ? 'Disable this browser' : 'Enable this browser';
 }
 
 export function NotificationChannels(props: NotificationChannelsProps) {
@@ -119,7 +230,9 @@ export function NotificationChannels(props: NotificationChannelsProps) {
   const slackDmNotice = slackDmNoticeFor(props.slackDm);
 
   function summaryFor(channel: NotificationChannel, enabled: number): string {
-    if (channel === 'push') return 'Push delivery is not available in this release.';
+    if (channel === 'push' && !props.pushAvailable) {
+      return 'Push delivery is not configured on this server.';
+    }
     if (channel === 'email' && props.emailEnabled === false) {
       return 'Unavailable until the server operator configures email delivery.';
     }
@@ -128,7 +241,7 @@ export function NotificationChannels(props: NotificationChannelsProps) {
   }
 
   function isLocked(channel: NotificationChannel): boolean {
-    if (channel === 'push') return true;
+    if (channel === 'push') return !props.pushAvailable;
     if (channel === 'email' && props.emailEnabled === false) return true;
     return channel === 'slack_dm' && props.slackDm !== 'available';
   }
@@ -176,7 +289,12 @@ export function NotificationChannels(props: NotificationChannelsProps) {
     apply((next) => {
       for (const type of NOTIFICATION_TYPES) {
         const key = channelTypeKey(channel, type);
-        if (previous ? previous.has(key) : channel === 'email' && !emailEnabledByDefault(type))
+        if (
+          previous
+            ? previous.has(key)
+            : (channel === 'email' && !emailEnabledByDefault(type)) ||
+              (channel === 'push' && !pushEnabledByDefault(type))
+        )
           continue;
         next.delete(key);
       }
@@ -311,6 +429,9 @@ export function NotificationChannels(props: NotificationChannelsProps) {
                   aria-label={`${meta.label} notifications`}
                 />
               </div>
+              {channel === 'push' && props.pushAvailable && (
+                <PushSubscriptionControl publicKey={props.pushPublicKey ?? null} />
+              )}
               <Collapsible open={open}>
                 <div className="grid gap-3 border-border border-t bg-bg p-3 sm:grid-cols-2">
                   {NOTIFICATION_GROUPS.map((group) => (

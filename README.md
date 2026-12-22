@@ -107,7 +107,7 @@ yourself and never depend on us at all.
 | **Realtime** | Every change fans out over a websocket to exactly the people allowed to see it |
 | **Keyboard first** | Cmd K for everything, `g` to navigate, single keys to act. Press `?` |
 | **MCP server** | AI agents read the board and file work, with your permissions, over OAuth |
-| **Notifications** | In-app inbox, with per-event preferences and quiet hours |
+| **Notifications** | In-app inbox, browser push, and per-event preferences with quiet hours |
 | **Slack (gated)** | Personal notification DMs, mapped-channel issue unfurls, and member sync after an operator completes the [Slack rollout](docs/integrations.md#launch-order) |
 | **GitHub** | Pull requests linked to the issues they close |
 | **Auth** | Passkeys, Google, GitHub, email OTP. Password optional and off by default |

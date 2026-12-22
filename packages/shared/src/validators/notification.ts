@@ -20,6 +20,40 @@ export const notificationReadSchema = z.object({
   read: z.boolean(),
 });
 
+const base64UrlPattern = /^[A-Za-z0-9_-]+$/;
+
+function supportedPushEndpoint(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase();
+    return (
+      url.protocol === 'https:' &&
+      url.username.length === 0 &&
+      url.password.length === 0 &&
+      url.port.length === 0 &&
+      (hostname === 'fcm.googleapis.com' ||
+        hostname.endsWith('.push.services.mozilla.com') ||
+        hostname.endsWith('.push.apple.com') ||
+        hostname.endsWith('.notify.windows.com'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const notificationPushSubscriptionSchema = z.object({
+  endpoint: z.string().url().max(2048).refine(supportedPushEndpoint),
+  expirationTime: z.number().finite().nonnegative().nullable(),
+  keys: z.object({
+    auth: z.string().regex(base64UrlPattern).length(22),
+    p256dh: z.string().regex(base64UrlPattern).length(87),
+  }),
+});
+
+export const notificationPushSubscriptionDeleteSchema = z.object({
+  endpoint: z.string().url().max(2048).refine(supportedPushEndpoint),
+});
+
 export const notificationSourceInputSchema = z.object({
   sourceEventKey: z.string().trim().min(1).max(512),
   subjectType: z.string().trim().min(1).max(64),

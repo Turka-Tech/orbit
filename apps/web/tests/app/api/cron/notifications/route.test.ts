@@ -15,6 +15,7 @@ const deliverWeeklyReports = mock(() => Promise.resolve({ delivered: 0, failed: 
 const deliverPendingSlackDms = mock(() => Promise.resolve(3));
 const deliverPendingSlackChannels = mock(() => Promise.resolve(2));
 const deliverPendingNotificationEmails = mock(() => Promise.resolve(5));
+const deliverPendingPushNotifications = mock(() => Promise.resolve(1));
 const wakeDueNotificationConversations = mock(() =>
   Promise.resolve({ woken: 0, stale: 0, changes: [] }),
 );
@@ -23,6 +24,9 @@ const previousProviderEnv = {
   RESEND_API_KEY: process.env['RESEND_API_KEY'],
   EMAIL_FROM: process.env['EMAIL_FROM'],
   NOTIFICATION_PROVIDERS_PAUSED: process.env['NOTIFICATION_PROVIDERS_PAUSED'],
+  PUSH_VAPID_SUBJECT: process.env['PUSH_VAPID_SUBJECT'],
+  PUSH_VAPID_PUBLIC_KEY: process.env['PUSH_VAPID_PUBLIC_KEY'],
+  PUSH_VAPID_PRIVATE_KEY: process.env['PUSH_VAPID_PRIVATE_KEY'],
 };
 const reconcilePendingGithubWork = mock(() =>
   Promise.resolve({
@@ -45,6 +49,7 @@ mock.module('@orbit/core', () => ({
   deliverPendingSlackDms,
   deliverPendingSlackChannels,
   deliverPendingNotificationEmails,
+  deliverPendingPushNotifications,
   publishDeltas,
 }));
 mock.module('@orbit/services', () => ({
@@ -87,6 +92,10 @@ beforeEach(() => {
   deliverWeeklyReports.mockClear();
   deliverPendingSlackChannels.mockClear();
   deliverPendingNotificationEmails.mockClear();
+  deliverPendingPushNotifications.mockClear();
+  delete process.env['PUSH_VAPID_SUBJECT'];
+  delete process.env['PUSH_VAPID_PUBLIC_KEY'];
+  delete process.env['PUSH_VAPID_PRIVATE_KEY'];
   wakeDueNotificationConversations.mockClear();
   process.env['CRON_SECRET'] = SECRET;
   process.env['SLACK_ENABLED'] = 'true';
@@ -117,7 +126,7 @@ describe('GET /api/cron/notifications', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       delivered: 10,
-      providers: { slackDms: 3, slackChannels: 2, emails: 5 },
+      providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
@@ -134,6 +143,7 @@ describe('GET /api/cron/notifications', () => {
     expect(deliverPendingSlackDms).toHaveBeenCalledTimes(1);
     expect(deliverPendingSlackChannels).toHaveBeenCalledTimes(1);
     expect(deliverPendingNotificationEmails).toHaveBeenCalledTimes(1);
+    expect(deliverPendingPushNotifications).not.toHaveBeenCalled();
     expect(reconcilePendingGithubWork).toHaveBeenCalledTimes(1);
   });
 
@@ -145,7 +155,7 @@ describe('GET /api/cron/notifications', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       delivered: 5,
-      providers: { slackDms: 0, slackChannels: 0, emails: 5 },
+      providers: { slackDms: 0, slackChannels: 0, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
@@ -160,6 +170,21 @@ describe('GET /api/cron/notifications', () => {
     });
     expect(deliverPendingSlackDms).not.toHaveBeenCalled();
     expect(reconcilePendingGithubWork).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs push delivery only when valid VAPID keys are configured', async () => {
+    process.env['PUSH_VAPID_SUBJECT'] = 'mailto:notifications@example.com';
+    process.env['PUSH_VAPID_PUBLIC_KEY'] = 'A'.repeat(87);
+    process.env['PUSH_VAPID_PRIVATE_KEY'] = 'A'.repeat(43);
+
+    const response = await GET(request(`Bearer ${SECRET}`));
+
+    expect(response.status).toBe(200);
+    expect(deliverPendingPushNotifications).toHaveBeenCalledTimes(1);
+    expect(await response.json()).toMatchObject({
+      delivered: 11,
+      providers: { pushes: 1 },
+    });
   });
 
   it('publishes reconciliation-created inbox actions after the worker commits', async () => {
@@ -192,7 +217,7 @@ describe('GET /api/cron/notifications', () => {
     expect(published).toEqual([[action]]);
     expect(await response.json()).toEqual({
       delivered: 10,
-      providers: { slackDms: 3, slackChannels: 2, emails: 5 },
+      providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
@@ -215,7 +240,7 @@ describe('GET /api/cron/notifications', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       delivered: 10,
-      providers: { slackDms: 3, slackChannels: 2, emails: 5 },
+      providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {

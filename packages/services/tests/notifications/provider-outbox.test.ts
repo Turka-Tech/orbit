@@ -32,6 +32,9 @@ const previousEnv = {
   EMAIL_FROM: process.env['EMAIL_FROM'],
   BETTER_AUTH_SECRET: process.env['BETTER_AUTH_SECRET'],
   RESEND_API_KEY: process.env['RESEND_API_KEY'],
+  PUSH_VAPID_SUBJECT: process.env['PUSH_VAPID_SUBJECT'],
+  PUSH_VAPID_PUBLIC_KEY: process.env['PUSH_VAPID_PUBLIC_KEY'],
+  PUSH_VAPID_PRIVATE_KEY: process.env['PUSH_VAPID_PRIVATE_KEY'],
 };
 beforeAll(() => {
   process.env['APP_URL'] = 'https://orbit.example.com';
@@ -126,7 +129,7 @@ function fakeFetch(
 function worker(
   fixture: { readonly organizationId: string },
   fetch: typeof globalThis.fetch,
-  channels: ('slack_dm' | 'slack' | 'email')[] = ['slack_dm'],
+  channels: ('slack_dm' | 'slack' | 'email' | 'push')[] = ['slack_dm'],
 ) {
   return { organizationId: fixture.organizationId, channels, concurrency: 1, fetch };
 }
@@ -952,6 +955,105 @@ describe('durable notification provider planning', () => {
         userId: fixture.userId,
       });
       expect(deliveries[0]?.sourceEventId).toBeString();
+    });
+  });
+});
+
+describe('durable browser push delivery', () => {
+  it('encrypts and delivers queued push notifications, then records provider confirmation', async () => {
+    await withRollback(async (tx) => {
+      const fixture = await seedProviders(tx, 0);
+      const serverKeys = await crypto.subtle.generateKey(
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        true,
+        ['sign', 'verify'],
+      );
+      const serverPublic = await crypto.subtle.exportKey('jwk', serverKeys.publicKey);
+      const serverPrivate = await crypto.subtle.exportKey('jwk', serverKeys.privateKey);
+      const deviceKeys = await crypto.subtle.generateKey(
+        { name: 'ECDH', namedCurve: 'P-256' },
+        true,
+        ['deriveBits'],
+      );
+      const devicePublic = await crypto.subtle.exportKey('jwk', deviceKeys.publicKey);
+      if (
+        serverPublic.x === undefined ||
+        serverPublic.y === undefined ||
+        serverPrivate.d === undefined ||
+        devicePublic.x === undefined ||
+        devicePublic.y === undefined
+      ) {
+        throw new Error('Web Crypto did not export push test keys.');
+      }
+      const base64Url = (bytes: Uint8Array) => {
+        let binary = '';
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+      };
+      const decodeBase64Url = (value: string) => {
+        const base64 = value.replaceAll('-', '+').replaceAll('_', '/');
+        const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+        return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+      };
+      const endpoint = 'https://fcm.googleapis.com/fcm/send/push-test';
+      const auth = base64Url(crypto.getRandomValues(new Uint8Array(16)));
+      const encodedServerPublicKey = base64Url(
+        new Uint8Array([4, ...decodeBase64Url(serverPublic.x), ...decodeBase64Url(serverPublic.y)]),
+      );
+      const devicePublicKey = base64Url(
+        new Uint8Array([4, ...decodeBase64Url(devicePublic.x), ...decodeBase64Url(devicePublic.y)]),
+      );
+      process.env['PUSH_VAPID_SUBJECT'] = 'mailto:notifications@example.com';
+      process.env['PUSH_VAPID_PUBLIC_KEY'] = encodedServerPublicKey;
+      process.env['PUSH_VAPID_PRIVATE_KEY'] = serverPrivate.d;
+      await tx.insert(schema.notificationPushSubscription).values({
+        id: randomUUIDv7(),
+        userId: fixture.userId,
+        endpoint,
+        p256dh: devicePublicKey,
+        auth,
+      });
+      await notifyMany(
+        tx,
+        [
+          {
+            organizationId: fixture.organizationId,
+            userIds: [fixture.userId],
+            type: 'mention',
+            reason: 'mentioned',
+            entityType: 'project',
+            entityId: fixture.projectId,
+            title: 'You were mentioned',
+            body: 'Please look at this update.',
+            url: '/inbox',
+            actor: { type: 'system', id: 'orbit', name: 'Orbit' },
+          },
+        ],
+        { slackEnabled: false },
+      );
+      const requests: { readonly url: string; readonly init: RequestInit | undefined }[] = [];
+      const fetch = fakeFetch((url, init) => {
+        requests.push({ url, init });
+        return new Response(null, { status: 201 });
+      });
+
+      expect(await deliverNotificationProviders(tx, worker(fixture, fetch, ['push']))).toBe(1);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.url).toBe(endpoint);
+      expect(requests[0]?.init?.method).toBe('post');
+      expect(requests[0]?.init?.headers).toMatchObject({ 'content-encoding': 'aes128gcm' });
+      expect(requests[0]?.init?.body).toBeInstanceOf(Uint8Array);
+      const [delivery] = await tx
+        .select()
+        .from(schema.notificationDelivery)
+        .where(
+          and(
+            eq(schema.notificationDelivery.organizationId, fixture.organizationId),
+            eq(schema.notificationDelivery.channel, 'push'),
+          ),
+        );
+      expect(delivery?.status).toBe('delivered');
+      expect(delivery?.attempts).toBe(1);
     });
   });
 });

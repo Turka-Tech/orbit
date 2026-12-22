@@ -1,7 +1,10 @@
 export const NOTIFICATION_TYPES = [
   'issue_assigned',
+  'issue_created',
   'issue_unassigned',
   'issue_status_changed',
+  'issue_due_date_changed',
+  'issue_updated',
   'issue_priority_changed',
   'comment_created',
   'comment_replied',
@@ -50,9 +53,24 @@ export const DEFAULT_EMAIL_TYPES = [
   'pr_checks_failed',
 ] as const satisfies readonly NotificationType[];
 
+export const DEFAULT_PUSH_TYPES = [
+  'issue_assigned',
+  'issue_created',
+  'issue_status_changed',
+  'issue_due_date_changed',
+  'mention',
+  'comment_replied',
+  'pr_review_requested',
+] as const satisfies readonly NotificationType[];
+
 const defaultEmailTypes: ReadonlySet<string> = new Set(DEFAULT_EMAIL_TYPES);
+const defaultPushTypes: ReadonlySet<string> = new Set(DEFAULT_PUSH_TYPES);
 export function emailEnabledByDefault(type: string): boolean {
   return defaultEmailTypes.has(type);
+}
+
+export function pushEnabledByDefault(type: string): boolean {
+  return defaultPushTypes.has(type);
 }
 
 export const PULL_REQUEST_NOTIFICATION_TYPES = [
@@ -121,8 +139,11 @@ export const NOTIFICATION_AUDIENCE_BY_REASON = {
 
 export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   issue_assigned: 'Issue assigned',
+  issue_created: 'Issue created',
   issue_unassigned: 'Issue unassigned',
   issue_status_changed: 'Status changed',
+  issue_due_date_changed: 'Due date changed',
+  issue_updated: 'Issue updated',
   issue_priority_changed: 'Priority changed',
   triage_added: 'Added to triage',
   mention: 'Mention',

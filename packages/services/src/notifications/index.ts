@@ -54,6 +54,7 @@ import {
   type NotificationSettings,
   preferenceIndex,
 } from './preferences.ts';
+import { pushSubscriptionsForUsers, pushVapidConfiguration } from './push.ts';
 import { isWithinQuietHours, nextQuietHoursEnd, type QuietHours } from './quiet-hours.ts';
 
 export { mutateNotificationConversations } from './compatibility.ts';
@@ -65,6 +66,7 @@ export * from './conversations.ts';
 export * from './email-budget.ts';
 export * from './preferences.ts';
 export * from './provider-outbox.ts';
+export * from './push.ts';
 export * from './quiet-hours.ts';
 
 export type NotificationDatabase = Database | Transaction;
@@ -284,6 +286,7 @@ export const notificationEventSchema = z.object({
   url: z.string().trim().min(1).max(2048),
   externalUrl: z.httpUrl().max(2048).nullish(),
   priority: z.number().int().min(0).max(4).optional(),
+  pushEligible: z.boolean().optional(),
   source: notificationSourceInputSchema.optional(),
 });
 
@@ -337,6 +340,7 @@ interface Plan {
   readonly event: ParsedEvent;
   readonly recipient: Recipient;
   readonly channels: string[];
+  readonly pushSubscriptionIds: readonly string[];
   readonly emailAt: Date | null;
   readonly emailDeferred: boolean;
   readonly slackDmAt: Date | null;
@@ -465,6 +469,16 @@ export async function notifyMany(
         ),
       ),
   );
+  const pushConfigured = pushVapidConfiguration() !== null;
+  const pushSubscriptions = pushConfigured
+    ? await pushSubscriptionsForUsers(recipientIds, database)
+    : [];
+  const pushSubscriptionsByUser = new Map<string, string[]>();
+  for (const subscription of pushSubscriptions) {
+    const subscriptions = pushSubscriptionsByUser.get(subscription.userId) ?? [];
+    subscriptions.push(subscription.id);
+    pushSubscriptionsByUser.set(subscription.userId, subscriptions);
+  }
   const seen = await loadRecentKeys(database, recipientIds, now);
   const sourceDeliveryKeys =
     options.sourceDeliveryId === undefined
@@ -514,6 +528,8 @@ export async function notifyMany(
         now,
         slackEnabled,
         slackDmEligibleRecipients.get(event.organizationId)?.get(userId) ?? null,
+        pushSubscriptionsByUser.get(userId) ?? [],
+        pushConfigured,
         sourceEventId,
       );
       if (plan !== null) {
@@ -772,6 +788,22 @@ function slackDeliveryRows(
         availableAt: plan.slackDmAt ?? now,
       });
     }
+    for (const subscriptionId of plan.pushSubscriptionIds) {
+      const id = randomUUIDv7(now);
+      result.push({
+        id,
+        notificationId: row.id,
+        organizationId: row.organizationId,
+        sourceEventId: plan.sourceEventId,
+        userId: row.userId,
+        channel: 'push',
+        conversationKey: plan.conversation.conversationKey,
+        destinationKind: 'push_subscription',
+        destinationId: subscriptionId,
+        providerRequestId: `notification/${id}`,
+        availableAt: now,
+      });
+    }
     return result;
   });
 }
@@ -788,6 +820,8 @@ function planFor(
   now: Date,
   slackFeatureEnabled: boolean,
   slackDmDestination: SlackDmDestination | null,
+  pushSubscriptionIds: readonly string[],
+  pushConfigured: boolean,
   sourceEventId: string | null,
 ): Plan | null {
   const inboxEnabled = isChannelEnabled(preferences, recipient.id, 'inbox', event.type);
@@ -802,7 +836,22 @@ function planFor(
     personal &&
     slackDmDestination !== null &&
     isChannelEnabled(preferences, recipient.id, 'slack_dm', event.type);
-  if (!(inboxEnabled || emailEnabled || slackEnabled || slackDmEnabled)) return null;
+  const eligiblePushSubscriptions =
+    pushConfigured &&
+    event.pushEligible !== false &&
+    isChannelEnabled(preferences, recipient.id, 'push', event.type)
+      ? pushSubscriptionIds
+      : [];
+  if (
+    !(
+      inboxEnabled ||
+      emailEnabled ||
+      slackEnabled ||
+      slackDmEnabled ||
+      eligiblePushSubscriptions.length > 0
+    )
+  )
+    return null;
   const quietHours: QuietHours = {
     enabled: settings.quietHoursEnabled,
     start: settings.quietHoursStart,
@@ -822,7 +871,9 @@ function planFor(
       ...(emailEnabled ? ['email'] : []),
       ...(slackEnabled ? ['slack'] : []),
       ...(slackDmEnabled ? ['slack_dm'] : []),
+      ...(eligiblePushSubscriptions.length > 0 ? ['push'] : []),
     ],
+    pushSubscriptionIds: eligiblePushSubscriptions,
     emailAt: emailSendAt(emailEnabled, deferred, now, quietHours),
     emailDeferred: deferred,
     slackDmAt: slackDmSendAt(slackDmEnabled, deferred, now, quietHours),

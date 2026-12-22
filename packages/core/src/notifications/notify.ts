@@ -78,6 +78,20 @@ export async function deliverPendingNotificationEmails(
   });
 }
 
+export async function deliverPendingPushNotifications(
+  database: Database = db,
+  limit = 100,
+  fetch: typeof globalThis.fetch = globalThis.fetch,
+  options: Omit<NotificationProviderWorkerOptions, 'channels' | 'limit' | 'fetch'> = {},
+): Promise<number> {
+  return await deliverNotificationProviders(database, {
+    ...options,
+    channels: ['push'],
+    limit,
+    fetch,
+  });
+}
+
 export async function issueSubscriberIds(executor: Executor, issueId: string): Promise<string[]> {
   const rows = await executor
     .select({ userId: schema.issueSubscription.userId })

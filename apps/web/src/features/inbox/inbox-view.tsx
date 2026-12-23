@@ -52,8 +52,11 @@ import { docIdFromUrl, issueIdentifierFromUrl } from './inbox-links.ts';
 
 const SOURCE_ICONS: Record<NotificationType, LucideIcon> = {
   issue_assigned: CircleDot,
+  issue_created: CircleDot,
   issue_unassigned: CircleDot,
   issue_status_changed: CircleDot,
+  issue_due_date_changed: CircleDot,
+  issue_updated: CircleDot,
   issue_priority_changed: CircleDot,
   comment_created: MessageSquare,
   comment_replied: MessageSquare,

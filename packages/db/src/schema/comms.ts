@@ -475,6 +475,7 @@ export const notificationDelivery = pgTable(
       table.notificationId,
       table.userId,
       table.channel,
+      table.destinationId,
     ),
     index('notification_delivery_source_lookup_idx')
       .on(table.sourceDeliveryId, table.userId, table.channel)
@@ -576,6 +577,13 @@ export const notificationDelivery = pgTable(
                 )
                 or
                 (
+                  ${table.destinationKind} = 'push_subscription'
+                  and ${table.channel} = 'push'
+                  and ${table.notificationId} is not null
+                  and ${table.userId} is not null
+                )
+                or
+                (
                   ${table.destinationKind} = 'shared_channel'
                   and ${table.channel} = 'slack'
                   and ${table.notificationId} is null
@@ -607,6 +615,26 @@ export const notificationDelivery = pgTable(
       'notification_delivery_provider_payload_check',
       sql`${table.providerPayloadHash} is null or ${table.providerPayload} is not null`,
     ),
+  ],
+);
+
+export const notificationPushSubscription = pgTable(
+  'notification_push_subscription',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    expirationTime: doublePrecision('expiration_time'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('notification_push_subscription_endpoint_unique').on(table.endpoint),
+    index('notification_push_subscription_user_idx').on(table.userId),
   ],
 );
 

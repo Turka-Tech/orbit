@@ -21,6 +21,7 @@
       "!/*/_next/static/*",
       "!/logo.png",
       "!/og.png",
+      "!/orbit-push-worker.js",
       "!/.well-known/mcp/server-card.json"
     ]
   },

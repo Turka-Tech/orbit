@@ -224,8 +224,11 @@ const report: WeeklyReport = {
 
 const events = {
   issue_assigned: ['Maya assigned ENG-142 to you', 'Finish the workspace switcher'],
+  issue_created: ['ENG-142 was created', 'Finish the workspace switcher'],
   issue_unassigned: ['You were unassigned from ENG-142', 'Maya will take the next pass.'],
   issue_status_changed: ['ENG-142 moved to In review', 'Finish the workspace switcher'],
+  issue_due_date_changed: ['ENG-142 due date changed', 'Due date changed from Dec 3 to Dec 4.'],
+  issue_updated: ['ENG-142 was updated', 'Changed: title, labels'],
   issue_priority_changed: ['ENG-142 is now high priority', 'Review is due before Thursday.'],
   comment_created: ['Maya commented on ENG-142', excerpt],
   comment_replied: ['Maya replied to your comment', 'The new build includes that fix.'],
@@ -423,9 +426,12 @@ await add(
 );
 const destinations = {
   issue_assigned: '/issue/ENG-142',
+  issue_created: '/issue/ENG-142',
   issue_unassigned: '/issue/ENG-142',
   issue_priority_changed: '/issue/ENG-142',
   issue_status_changed: '/issue/ENG-142',
+  issue_due_date_changed: '/issue/ENG-142',
+  issue_updated: '/issue/ENG-142',
   comment_created: commentPath,
   comment_replied: commentPath,
   mention: commentPath,

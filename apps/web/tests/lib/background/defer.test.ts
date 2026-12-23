@@ -13,6 +13,7 @@ const HISTORY: DeferredWork = {
   userId: 'user_1',
   pullRequestId: 'pull_1',
 };
+const PUSH_DELIVERY: DeferredWork = { kind: 'notification-push-delivery' };
 
 afterEach(() => {
   registerDurableWork(undefined);
@@ -68,6 +69,7 @@ describe('deferred work', () => {
   it('keys a backfill by workspace and a history refresh by pull request', () => {
     expect(deferredWorkKey(BACKFILL)).toBe('pull-request-backfill:org_1');
     expect(deferredWorkKey(HISTORY)).toBe('pull-request-history:org_1:pull_1');
+    expect(deferredWorkKey(PUSH_DELIVERY)).toBe('notification-push-delivery');
   });
 
   it('refuses work it does not know how to run', () => {

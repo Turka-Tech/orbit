@@ -10,11 +10,15 @@ export const deferredWorkSchema = z.discriminatedUnion('kind', [
     userId: identifier,
     pullRequestId: identifier,
   }),
+  z.object({ kind: z.literal('notification-push-delivery') }),
 ]);
 
 export type DeferredWork = z.infer<typeof deferredWorkSchema>;
 
 export function deferredWorkKey(work: DeferredWork): string {
   if (work.kind === 'pull-request-backfill') return `${work.kind}:${work.organizationId}`;
-  return `${work.kind}:${work.organizationId}:${work.pullRequestId}`;
+  if (work.kind === 'pull-request-history') {
+    return `${work.kind}:${work.organizationId}:${work.pullRequestId}`;
+  }
+  return work.kind;
 }

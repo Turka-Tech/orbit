@@ -60,6 +60,7 @@
     "labels:sync": "bun scripts/sync-labels.ts",
     "notifications:conversations-backfill": "bun scripts/notification-conversation-backfill.ts",
     "notifications:conversations-verify": "bun scripts/notification-conversation-verify.ts",
+    "notifications:push-keys": "bun scripts/generate-push-vapid.ts",
     "screenshots": "bun --env-file=.env apps/web/scripts/capture-screenshots.ts",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",

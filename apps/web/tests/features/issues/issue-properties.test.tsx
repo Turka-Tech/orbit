@@ -30,6 +30,10 @@ mock.module('@/lib/query/use-issues.ts', () => ({
       patchedIssueIds.push(input.issue.id);
     },
   }),
+  useDeleteIssues: () => ({
+    mutate: (_issues: readonly Issue[], options?: { readonly onSuccess?: () => void }) =>
+      options?.onSuccess?.(),
+  }),
 }));
 
 const firstReviewer: Member = {

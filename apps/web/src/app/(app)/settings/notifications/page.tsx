@@ -23,6 +23,8 @@ export default async function NotificationSettingsPage() {
         quietHoursEnd={state.settings.quietHoursEnd}
         urgentBypassEnabled={state.settings.urgentBypassEnabled}
         slackDm={state.slackDm}
+        pushAvailable={state.pushAvailable}
+        pushPublicKey={state.pushPublicKey}
         emailEnabled={emailConfigured(process.env)}
       />
     </section>

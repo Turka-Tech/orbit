@@ -4,6 +4,7 @@ import {
   NOTIFICATION_TYPES,
   type NotificationChannel,
   type NotificationType,
+  pushEnabledByDefault,
 } from '@orbit/shared';
 import { slackFeatureEnabled } from '../slack/feature.ts';
 
@@ -36,6 +37,12 @@ export const DEFAULT_SETTINGS: NotificationSettings = {
   digestEnabled: true,
 };
 
+export function channelEnabledByDefault(channel: string, type: string): boolean {
+  if (channel === 'email') return emailEnabledByDefault(type);
+  if (channel === 'push') return pushEnabledByDefault(type);
+  return true;
+}
+
 export function defaultPreferences(): DefaultPreference[] {
   const matrix: DefaultPreference[] = [];
   const slackEnabled = slackFeatureEnabled();
@@ -47,7 +54,7 @@ export function defaultPreferences(): DefaultPreference[] {
         enabled:
           channel === 'slack' || channel === 'slack_dm'
             ? slackEnabled
-            : channel !== 'email' || emailEnabledByDefault(type),
+            : channelEnabledByDefault(channel, type),
       });
     }
   }
@@ -71,7 +78,6 @@ export function isChannelEnabled(
   type: NotificationType,
 ): boolean {
   return (
-    preferences.get(preferenceKey(userId, channel, type)) ??
-    (channel !== 'email' || emailEnabledByDefault(type))
+    preferences.get(preferenceKey(userId, channel, type)) ?? channelEnabledByDefault(channel, type)
   );
 }

@@ -3,6 +3,7 @@ import {
   emailEnabledByDefault,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_TYPES,
+  pushEnabledByDefault,
 } from '@orbit/shared/constants';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -103,10 +104,71 @@ describe('NotificationChannels', () => {
     expect(screen.getByLabelText('Push notifications')).toBeDisabled();
     expect(screen.getByLabelText('Push notifications')).toHaveAttribute('data-state', 'unchecked');
     expect(screen.getByLabelText('Customize Push')).toBeDisabled();
-    expect(screen.getByText('Push delivery is not available in this release.')).toBeVisible();
+    expect(screen.getByText('Push delivery is not configured on this server.')).toBeVisible();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Save preferences' }));
     await waitFor(() => expect(sentBody).not.toBeNull());
     expect(savedPreferences().some((entry) => entry.channel === 'push')).toBe(false);
+  });
+
+  it('enables push preferences and registers this browser from notification settings', async () => {
+    const originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    const originalNotification = Object.getOwnPropertyDescriptor(globalThis, 'Notification');
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/test',
+      expirationTime: null,
+      keys: { auth: 'A'.repeat(22), p256dh: 'A'.repeat(87) },
+      toJSON() {
+        return {
+          endpoint: this.endpoint,
+          expirationTime: this.expirationTime,
+          keys: this.keys,
+        };
+      },
+      unsubscribe: () => Promise.resolve(true),
+    };
+    const registration = {
+      pushManager: {
+        getSubscription: () => Promise.resolve(null),
+        subscribe: () => Promise.resolve(subscription),
+      },
+    };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: () => Promise.resolve(registration),
+        register: () => Promise.resolve(registration),
+      },
+    });
+    Object.defineProperty(globalThis, 'Notification', {
+      configurable: true,
+      value: { requestPermission: () => Promise.resolve('granted') },
+    });
+    try {
+      render(
+        <NotificationChannels
+          disabledKeys={NOTIFICATION_TYPES.filter((type) => !pushEnabledByDefault(type)).map(
+            (type) => channelTypeKey('push', type),
+          )}
+          quietHoursEnabled
+          quietHoursStart="18:00"
+          quietHoursEnd="09:00"
+          urgentBypassEnabled
+          slackDm="disabled"
+          pushAvailable
+          pushPublicKey={'A'.repeat(87)}
+        />,
+      );
+      expect(screen.getByLabelText('Push notifications')).toBeEnabled();
+      expect(screen.getByLabelText('Customize Push')).toBeEnabled();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Enable this browser' }));
+      await waitFor(() => expect(screen.getByText('This browser is registered.')).toBeVisible());
+      expect(sentBody).toEqual(subscription.toJSON());
+    } finally {
+      if (originalServiceWorker === undefined) Reflect.deleteProperty(navigator, 'serviceWorker');
+      else Object.defineProperty(navigator, 'serviceWorker', originalServiceWorker);
+      if (originalNotification === undefined) Reflect.deleteProperty(globalThis, 'Notification');
+      else Object.defineProperty(globalThis, 'Notification', originalNotification);
+    }
   });
 
   it('locks unavailable email without overwriting stored email preferences', async () => {

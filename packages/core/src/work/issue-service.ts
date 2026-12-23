@@ -5,6 +5,8 @@ import {
   DUPLICATE_SIMILARITY_THRESHOLD,
   ISSUE_RELATION_TYPES,
   type IssueRelationType,
+  type NotificationReason,
+  type NotificationType,
   PRIORITY_LABELS,
   type Priority,
   REBALANCE_THRESHOLD,
@@ -546,9 +548,16 @@ async function subscribeUsers(
 
 interface IssueNotificationInput {
   readonly issue: IssueRow;
+  readonly createdUserIds?: readonly string[];
   readonly mentionHandles: readonly string[];
   readonly assigneeId: string | null;
   readonly statusName: string | null;
+  readonly statusCategory?: string | null;
+  readonly dueDateChange?: {
+    readonly previous: string | null;
+    readonly next: string | null;
+  } | null;
+  readonly updatedFields?: readonly string[];
   readonly unassignedUserId?: string | null;
   readonly priorityChange?: { readonly userId: string; readonly previous: number } | null;
 }
@@ -575,8 +584,94 @@ function statusChangeGroups(entry: IssueNotificationInput, subscriberIds: readon
       reason: 'state_changed' as const,
       title: `${entry.issue.identifier} moved to ${entry.statusName}`,
       userIds: subscriberIds,
+      pushEligible: entry.statusCategory === 'started' || entry.statusCategory === 'review',
     },
   ];
+}
+
+interface IssueNotificationGroup {
+  readonly type: NotificationType;
+  readonly reason: NotificationReason;
+  readonly title: string;
+  readonly userIds: readonly string[];
+  readonly body?: string;
+  readonly pushEligible?: boolean;
+}
+
+function dueDateLabel(value: string | null): string {
+  return value ?? 'no due date';
+}
+
+function issueGroupsForEntry(
+  entry: IssueNotificationInput,
+  subscriberIds: readonly string[],
+  mentionIds: readonly string[],
+  actorUserIds: readonly string[],
+): IssueNotificationGroup[] {
+  const groups: IssueNotificationGroup[] = [
+    {
+      type: 'issue_created',
+      reason: 'subscribed',
+      title: `${entry.issue.identifier} was created`,
+      userIds: entry.createdUserIds ?? [],
+    },
+    {
+      type: 'issue_assigned',
+      reason: 'assigned',
+      title: `Assigned you ${entry.issue.identifier}`,
+      userIds: entry.assigneeId === null ? [] : [entry.assigneeId],
+    },
+    {
+      type: 'mention',
+      reason: 'mentioned',
+      title: `Mentioned you in ${entry.issue.identifier}`,
+      userIds: mentionIds,
+    },
+    {
+      type: 'issue_unassigned',
+      reason: 'assigned',
+      title: `You are no longer assigned to ${entry.issue.identifier}`,
+      userIds: entry.unassignedUserId ? [entry.unassignedUserId] : [],
+    },
+    ...statusChangeGroups(entry, subscriberIds),
+  ];
+  if (entry.priorityChange) {
+    groups.push({
+      type: 'issue_priority_changed',
+      reason: 'assigned',
+      title: `${entry.issue.identifier} priority changed from ${PRIORITY_LABELS[entry.priorityChange.previous as Priority]} to ${PRIORITY_LABELS[entry.issue.priority as Priority]}`,
+      userIds: [entry.priorityChange.userId],
+    });
+  }
+  if (entry.dueDateChange !== undefined && entry.dueDateChange !== null) {
+    groups.push({
+      type: 'issue_due_date_changed',
+      reason: 'subscribed',
+      title: `${entry.issue.identifier} due date changed`,
+      body: `Due date changed from ${dueDateLabel(entry.dueDateChange.previous)} to ${dueDateLabel(entry.dueDateChange.next)}.`,
+      userIds: subscriberIds,
+    });
+  }
+  if ((entry.updatedFields?.length ?? 0) > 0) {
+    groups.push({
+      type: 'issue_updated',
+      reason: 'subscribed',
+      title: `${entry.issue.identifier} was updated`,
+      body: `Changed: ${entry.updatedFields?.join(', ') ?? ''}`,
+      userIds: subscriberIds,
+    });
+  }
+  return dedupeAudience(groups, actorUserIds);
+}
+
+function issueNotificationBody(
+  group: IssueNotificationGroup,
+  entry: IssueNotificationInput,
+): string {
+  if (group.body !== undefined) return group.body;
+  if (group.type === 'mention')
+    return mentionPassage(entry.issue.description, entry.mentionHandles);
+  return truncate(entry.issue.title, NOTIFICATION_BODY_LIMIT);
 }
 
 async function issueNotifications(
@@ -588,8 +683,11 @@ async function issueNotifications(
   const relevant = entries.filter(
     (entry) =>
       entry.mentionHandles.length > 0 ||
+      (entry.createdUserIds?.length ?? 0) > 0 ||
       entry.assigneeId !== null ||
       entry.statusName !== null ||
+      entry.dueDateChange != null ||
+      (entry.updatedFields?.length ?? 0) > 0 ||
       entry.unassignedUserId != null ||
       entry.priorityChange != null,
   );
@@ -597,45 +695,25 @@ async function issueNotifications(
 
   const subscribers = await issueSubscribersByIssue(
     tx,
-    relevant.filter((entry) => entry.statusName !== null).map((entry) => entry.issue.id),
+    relevant
+      .filter(
+        (entry) =>
+          entry.statusName !== null ||
+          entry.dueDateChange != null ||
+          (entry.updatedFields?.length ?? 0) > 0,
+      )
+      .map((entry) => entry.issue.id),
   );
   const mentionsByEntry = await resolveMentionsPerEntry(tx, principal.organizationId, relevant);
 
+  const actorUserIds = actor.type === 'user' ? [principal.userId] : [];
   const audiences = relevant.map((entry) => ({
     entry,
-    groups: dedupeAudience(
-      [
-        {
-          type: 'issue_assigned' as const,
-          reason: 'assigned' as const,
-          title: `Assigned you ${entry.issue.identifier}`,
-          userIds: entry.assigneeId === null ? [] : [entry.assigneeId],
-        },
-        {
-          type: 'mention' as const,
-          reason: 'mentioned' as const,
-          title: `Mentioned you in ${entry.issue.identifier}`,
-          userIds: mentionsByEntry.get(entry.issue.id) ?? [],
-        },
-        {
-          type: 'issue_unassigned' as const,
-          reason: 'assigned' as const,
-          title: `You are no longer assigned to ${entry.issue.identifier}`,
-          userIds: entry.unassignedUserId ? [entry.unassignedUserId] : [],
-        },
-        ...(entry.priorityChange
-          ? [
-              {
-                type: 'issue_priority_changed' as const,
-                reason: 'assigned' as const,
-                title: `${entry.issue.identifier} priority changed from ${PRIORITY_LABELS[entry.priorityChange.previous as Priority]} to ${PRIORITY_LABELS[entry.issue.priority as Priority]}`,
-                userIds: [entry.priorityChange.userId],
-              },
-            ]
-          : []),
-        ...statusChangeGroups(entry, subscribers.get(entry.issue.id) ?? []),
-      ],
-      actor.type === 'user' ? [principal.userId] : [],
+    groups: issueGroupsForEntry(
+      entry,
+      subscribers.get(entry.issue.id) ?? [],
+      mentionsByEntry.get(entry.issue.id) ?? [],
+      actorUserIds,
     ),
   }));
 
@@ -654,12 +732,10 @@ async function issueNotifications(
         entityId: entry.issue.id,
         userIds: [...group.userIds],
         title: group.title,
-        body:
-          group.type === 'mention'
-            ? mentionPassage(entry.issue.description, entry.mentionHandles)
-            : truncate(entry.issue.title, NOTIFICATION_BODY_LIMIT),
+        body: issueNotificationBody(group, entry),
         url: issueUrl(entry.issue.identifier),
         priority: entry.issue.priority,
+        ...(group.pushEligible === undefined ? {} : { pushEligible: group.pushEligible }),
       });
     }
   }
@@ -736,12 +812,32 @@ async function updateNotificationInputs(
   changing: readonly PendingUpdate[],
   updated: ReadonlyMap<string, IssueRow>,
   statusName: string | null,
+  statusCategory: string | null,
 ): Promise<IssueNotificationInput[]> {
   const inputs: IssueNotificationInput[] = [];
   for (const entry of changing) {
     const issue = updated.get(entry.current.id);
     if (issue === undefined) continue;
     const changed = new Set(entry.changes.map((change) => change.field));
+    const dueDateChange = entry.changes.find((change) => change.field === 'dueDate');
+    const updatedFields = [
+      ...new Set(
+        entry.changes
+          .map((change) => change.field)
+          .filter(
+            (field) =>
+              ![
+                'assigneeAgentId',
+                'assigneeId',
+                'dueDate',
+                'priority',
+                'sortOrder',
+                'stateId',
+              ].includes(field),
+          )
+          .map(notificationFieldLabel),
+      ),
+    ];
     inputs.push({
       issue,
       mentionHandles: changed.has('description')
@@ -749,9 +845,39 @@ async function updateNotificationInputs(
         : [],
       ...(await issueResponsibilityChanges(tx, entry.current, issue)),
       statusName: changed.has('stateId') ? statusName : null,
+      statusCategory: changed.has('stateId') ? statusCategory : null,
+      dueDateChange:
+        dueDateChange === undefined
+          ? null
+          : {
+              previous: dueDateValue(dueDateChange.from),
+              next: dueDateValue(dueDateChange.to),
+            },
+      updatedFields,
     });
   }
   return inputs;
+}
+
+const NOTIFICATION_FIELD_LABELS: Readonly<Record<string, string>> = {
+  cycleId: 'sprint',
+  description: 'description',
+  estimate: 'estimate',
+  labels: 'labels',
+  milestoneId: 'milestone',
+  parentId: 'parent issue',
+  projectId: 'project',
+  reviewerIds: 'reviewers',
+  title: 'title',
+};
+
+function notificationFieldLabel(field: string): string {
+  return NOTIFICATION_FIELD_LABELS[field] ?? field;
+}
+
+function dueDateValue(value: unknown): string | null {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return typeof value === 'string' ? value.slice(0, 10) : null;
 }
 
 export interface CreatedIssue {
@@ -1029,6 +1155,7 @@ export async function createIssue(
     const notifications = await issueNotifications(tx, principal, actor, [
       {
         issue,
+        createdUserIds: reviewerIds.filter((userId) => userId !== issue.assigneeId),
         mentionHandles: newMentions('', issue.description),
         assigneeId: await assignmentRecipient(tx, issue),
         statusName: null,
@@ -1140,6 +1267,7 @@ async function insertSubIssue(
   const notifications = await issueNotifications(tx, principal, actor, [
     {
       issue,
+      createdUserIds: reviewerIds.filter((userId) => userId !== issue.assigneeId),
       mentionHandles: newMentions('', issue.description),
       assigneeId: await assignmentRecipient(tx, issue),
       statusName: null,
@@ -1300,6 +1428,7 @@ interface UpdateContext {
   readonly state: Awaited<ReturnType<typeof stateOf>> | null;
   readonly now: Date;
   readonly reviewers: ReadonlyMap<string, string[]>;
+  readonly labels: ReadonlyMap<string, string[]>;
 }
 
 async function collectAssignmentChanges(
@@ -1329,10 +1458,19 @@ async function collectAssignmentChanges(
 }
 
 async function pendingUpdateFor(context: UpdateContext, current: IssueRow): Promise<PendingUpdate> {
-  const { tx, principal, parsed, state, now, reviewers } = context;
+  const { tx, principal, parsed, state, now, reviewers, labels } = context;
   assertInTeam(principal, teamScope(current));
 
   const { values, changes } = collectIssueChanges(current, parsed);
+  const currentLabelIds = [...(labels.get(current.id) ?? [])].sort();
+  const nextLabelIds = parsed.labelIds === undefined ? null : [...new Set(parsed.labelIds)].sort();
+  if (
+    nextLabelIds !== null &&
+    (nextLabelIds.length !== currentLabelIds.length ||
+      nextLabelIds.some((labelId, index) => labelId !== currentLabelIds[index]))
+  ) {
+    changes.push({ field: 'labels', from: currentLabelIds, to: nextLabelIds });
+  }
   await collectAssignmentChanges(tx, principal, parsed, current, values, changes);
   const currentReviewerIds = reviewers.get(current.id) ?? [];
   const reviewerIds =
@@ -1495,6 +1633,15 @@ async function assertExpectedUpdates(
   }
 }
 
+async function labelsForIssueUpdate(
+  tx: Executor,
+  labelIds: readonly string[] | undefined,
+  issueIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  if (labelIds === undefined) return new Map();
+  return await labelIdsByIssue(tx, issueIds);
+}
+
 async function applyIssueUpdates(
   tx: Executor,
   principal: Principal,
@@ -1516,7 +1663,8 @@ async function applyIssueUpdates(
   const now = new Date();
   const state = parsed.stateId === undefined ? null : await stateOf(tx, parsed.stateId);
   const reviewers = await reviewerIdsByIssue(tx, issueIds);
-  const context: UpdateContext = { tx, principal, parsed, state, now, reviewers };
+  const labels = await labelsForIssueUpdate(tx, parsed.labelIds, issueIds);
+  const context: UpdateContext = { tx, principal, parsed, state, now, reviewers, labels };
 
   const pending: PendingUpdate[] = [];
   for (const issueId of issueIds) {
@@ -1524,8 +1672,7 @@ async function applyIssueUpdates(
     pending.push(await pendingUpdateFor(context, current));
   }
 
-  const labelsChanged = parsed.labelIds !== undefined;
-  const changing = pending.filter((entry) => entry.changes.length > 0 || labelsChanged);
+  const changing = pending.filter((entry) => entry.changes.length > 0);
   if (changing.length === 0) {
     const issues = await attachIssueActors(
       tx,
@@ -1642,11 +1789,18 @@ async function updateNotifications(
   context: {
     readonly changing: readonly PendingUpdate[];
     readonly updated: ReadonlyMap<string, IssueRow>;
-    readonly state: { readonly name: string } | null;
+    readonly state: { readonly category: string; readonly name: string } | null;
   },
 ): Promise<Map<string, SyncAction[]>> {
   const statusName = context.state === null ? null : context.state.name;
-  const inputs = await updateNotificationInputs(tx, context.changing, context.updated, statusName);
+  const statusCategory = context.state === null ? null : context.state.category;
+  const inputs = await updateNotificationInputs(
+    tx,
+    context.changing,
+    context.updated,
+    statusName,
+    statusCategory,
+  );
   return notificationsByEntity(await issueNotifications(tx, principal, actor, inputs));
 }
 
@@ -2212,7 +2366,11 @@ async function moveNotifications(
   move: {
     readonly current: IssueRow;
     readonly issue: IssueRow;
-    readonly state: { readonly id: string; readonly name: string };
+    readonly state: {
+      readonly category: string;
+      readonly id: string;
+      readonly name: string;
+    };
   },
 ): Promise<SyncAction[]> {
   const responsibility = await issueResponsibilityChanges(tx, move.current, move.issue);
@@ -2224,6 +2382,7 @@ async function moveNotifications(
       mentionHandles: [],
       ...responsibility,
       statusName: move.state.id === move.current.stateId ? null : move.state.name,
+      statusCategory: move.state.id === move.current.stateId ? null : move.state.category,
     },
   ]);
 }

@@ -57,9 +57,14 @@ installing it for a workspace. Slack requires its feature flag and app
 credentials, workspace authorization, and individual connections for personal
 DMs. Follow [Configuration](configuration.md) for the variable reference.
 
-Push delivery is not implemented in this release. Its notification controls are
-disabled and saved preferences are preserved. Use the inbox, configured email,
-or connected Slack DMs for delivered notifications.
+For browser push, generate the VAPID values with `bun run notifications:push-keys`
+and add them to the server `.env`. Restart `bun run dev`; local development
+loads the values and starts the notification scheduler with the web app. In a
+deployment, restart the app and its configured scheduler. Then open **Settings >
+Notifications > Push > Enable this browser** in each browser that should receive
+alerts. Push preferences remain available there by event type.
+See [Browser push notifications](configuration.md#browser-push-notifications)
+for the key setup.
 
 ## Verify the running installation
 

@@ -1725,10 +1725,14 @@ describe('defaultPreferences', () => {
         .every((entry) => entry.enabled === slackFeatureEnabled()),
     ).toBe(true);
     expect(
-      matrix
-        .filter((entry) => entry.channel === 'inbox' || entry.channel === 'push')
-        .every((entry) => entry.enabled),
+      matrix.filter((entry) => entry.channel === 'inbox').every((entry) => entry.enabled),
     ).toBe(true);
+    expect(matrix.filter((entry) => entry.channel === 'push').some((entry) => entry.enabled)).toBe(
+      true,
+    );
+    expect(matrix.filter((entry) => entry.channel === 'push').some((entry) => !entry.enabled)).toBe(
+      true,
+    );
   });
 });
 

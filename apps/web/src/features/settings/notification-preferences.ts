@@ -1,6 +1,11 @@
 import { and, db, eq, schema } from '@orbit/db';
 import type { NotificationSettings } from '@orbit/services/notifications';
-import { DEFAULT_SETTINGS, isChannelEnabled, preferenceIndex } from '@orbit/services/notifications';
+import {
+  DEFAULT_SETTINGS,
+  isChannelEnabled,
+  preferenceIndex,
+  pushVapidConfiguration,
+} from '@orbit/services/notifications';
 import { hasSlackBotToken } from '@orbit/services/slack/credentials';
 import { NOTIFICATION_CHANNELS, NOTIFICATION_TYPES } from '@orbit/shared/constants';
 import { randomUUIDv7 } from '@orbit/shared/utils';
@@ -26,6 +31,8 @@ export interface NotificationPreferenceState {
   readonly disabledKeys: string[];
   readonly settings: NotificationSettings;
   readonly slackDm: 'available' | 'disabled' | 'unmapped' | 'reauthorize' | 'unavailable';
+  readonly pushAvailable: boolean;
+  readonly pushPublicKey: string | null;
 }
 
 export async function loadNotificationPreferences(
@@ -87,6 +94,7 @@ export async function loadNotificationPreferences(
   }
 
   const preferences = preferenceIndex(rows);
+  const push = pushVapidConfiguration();
   return {
     disabledKeys: NOTIFICATION_CHANNELS.filter(
       (channel) => channel !== 'slack' && (slackEnabled || channel !== 'slack_dm'),
@@ -97,6 +105,8 @@ export async function loadNotificationPreferences(
     ),
     settings: setting ?? DEFAULT_SETTINGS,
     slackDm,
+    pushAvailable: push !== null,
+    pushPublicKey: push?.publicKey ?? null,
   };
 }
 
@@ -111,7 +121,8 @@ export async function saveNotificationPreferences(
   const preferences = parsed.preferences.filter(
     (preference) =>
       preference.channel !== 'slack' &&
-      (preference.channel !== 'slack_dm' || current.slackDm === 'available'),
+      (preference.channel !== 'slack_dm' || current.slackDm === 'available') &&
+      (preference.channel !== 'push' || current.pushAvailable),
   );
 
   await db.transaction(async (tx) => {

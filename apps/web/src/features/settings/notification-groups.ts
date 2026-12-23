@@ -12,8 +12,11 @@ export const NOTIFICATION_GROUPS: readonly NotificationGroup[] = [
     title: 'Issues',
     types: [
       'issue_assigned',
+      'issue_created',
       'issue_unassigned',
       'issue_status_changed',
+      'issue_due_date_changed',
+      'issue_updated',
       'issue_priority_changed',
       'triage_added',
     ],

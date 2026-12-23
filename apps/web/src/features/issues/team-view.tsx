@@ -23,6 +23,7 @@ import type { ViewConfig, ViewLayoutMode } from '@/features/filters/view-config.
 import { viewConfigToState } from '@/features/filters/view-config.ts';
 import { useProvideViewControls } from '@/features/filters/view-controls.tsx';
 import { LoadFailed } from '@/features/issues/load-failed.tsx';
+import { SavedViewTabs } from '@/features/views/saved-view-tabs.tsx';
 import { cn } from '@/lib/cn.ts';
 import { useHotkey } from '@/lib/keyboard/index.ts';
 import { ApiError } from '@/lib/query/fetcher.ts';
@@ -120,6 +121,13 @@ export function TeamView({ teamKey, layout }: TeamViewProps) {
           </Button>
         </div>
       </div>
+
+      <SavedViewTabs
+        views={views.data ?? []}
+        teamId={teamId}
+        layout={layout}
+        activeViewId={searchParams.get(VIEW_PARAM)}
+      />
 
       <FilterBar
         teamId={teamId}

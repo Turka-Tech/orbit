@@ -10,6 +10,7 @@ import { HOTKEY_PRIORITY, useHotkey } from '@/lib/keyboard/index.ts';
 import type { IssueFacets, View } from '@/lib/query/schemas.ts';
 import { useUpdateView } from '@/lib/query/use-views.ts';
 import { useHydrated } from '@/lib/use-hydrated.ts';
+import { ClosedMenu } from './closed-menu.tsx';
 import { DisplayMenu } from './display-menu.tsx';
 import type { FilterFieldDefinition } from './filter-fields.tsx';
 import { buildFilterFields, operatorLabel, valueLabel } from './filter-fields.tsx';
@@ -203,6 +204,10 @@ export function FilterBar({
           </Button>
         ) : null}
         {filterPlacement === 'end' ? addFilter : null}
+        <ClosedMenu
+          display={config.display}
+          onChange={(display) => onChange({ ...config, display })}
+        />
         <DisplayMenu
           config={config}
           capability={controls.capability}

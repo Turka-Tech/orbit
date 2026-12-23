@@ -15,10 +15,12 @@ import { restoreModulesAfterThisFile } from '../../../tests-support.ts';
 
 await restoreModulesAfterThisFile(['@/features/issues/workspace-provider.tsx']);
 
+let search = '';
+
 mock.module('next/navigation', () => ({
   useRouter: () => ({ push: mock(), replace: mock() }),
   usePathname: () => '/team/eng/board',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 
 mock.module('@/features/comments/viewer-presence.tsx', () => ({
@@ -87,6 +89,8 @@ const nativeFetch = globalThis.fetch;
 const nativeRect = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
 
 beforeEach(() => {
+  search = 'done=all';
+  window.localStorage.clear();
   workspace = {
     ready: true,
     userId: 'user_1',
@@ -231,6 +235,49 @@ async function dropFirstCard() {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   });
 }
+
+describe('TeamView closed issues', () => {
+  it('hides them until Closed is turned on and says why the page is empty', async () => {
+    search = '';
+    const done: WorkflowState = { ...todo, id: 'state_done', name: 'Done', category: 'completed' };
+    workspace = {
+      ...workspace,
+      states: [todo, done],
+      stateById: new Map([
+        [todo.id, todo],
+        [done.id, done],
+      ]),
+    };
+    const closed = issue({ stateId: done.id, completedAt: '2026-01-02T00:00:00.000Z' });
+    globalThis.fetch = mock((input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith('/api/issues/summary?'))
+        return Promise.resolve(Response.json({ total: 1, groupTotals: { [done.id]: 1 } }));
+      if (url.startsWith('/api/issues/facets?'))
+        return Promise.resolve(Response.json({ scopeTotal: 1, facets: {} }));
+      if (url.startsWith('/api/issues'))
+        return Promise.resolve(Response.json({ issues: [closed], nextCursor: null }));
+      return Promise.resolve(Response.json({ views: [] }));
+    }) as unknown as typeof fetch;
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <TooltipProvider>
+          <ToastProvider>
+            <HotkeyProvider>
+              <TeamView teamKey="eng" layout="board" />
+            </HotkeyProvider>
+          </ToastProvider>
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText('No open issues')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('closed-menu-trigger'));
+    await waitFor(() => expect(screen.getByTestId('issue-card-ENG-1')).toBeInTheDocument());
+  });
+});
 
 describe('TeamView pending board moves', () => {
   it('keeps a restored board mounted when cancelling its initial list fetch preserves cached data', async () => {

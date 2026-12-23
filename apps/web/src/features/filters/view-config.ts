@@ -40,21 +40,34 @@ export const ORDER_PARAM = 'order';
 export const SUB_ISSUES_PARAM = 'sub';
 export const EMPTY_GROUPS_PARAM = 'empty';
 export const COMPLETED_PARAM = 'done';
+export const COMPLETED_SUB_ISSUES_PARAM = 'donesub';
 export const DONE_ORDER_PARAM = 'doneorder';
 export const PROPERTIES_PARAM = 'props';
 
-export function defaultViewConfig(layout: ViewLayoutMode): ViewConfig {
+const PAGES_SHOWING_CLOSED: readonly ViewPage[] = ['my_issues', 'standup'];
+
+export function defaultViewConfig(layout: ViewLayoutMode, page: ViewPage = 'team'): ViewConfig {
   return {
     filter: { kind: 'group', combinator: 'and', children: [] },
     groupBy: 'state',
     subGroupBy: 'none',
     orderBy: 'manual',
-    display: defaultDisplayOptions(layout),
+    display: {
+      ...defaultDisplayOptions(layout),
+      showCompleted: PAGES_SHOWING_CLOSED.includes(page) ? 'all' : 'none',
+    },
   };
 }
 
 function oneOf<T extends string>(candidate: string | null, allowed: readonly T[], fallback: T): T {
   return allowed.find((entry) => entry === candidate) ?? fallback;
+}
+
+function parseCompletedSubIssues(
+  candidate: string | null,
+  fallback: CompletedWindow | null,
+): CompletedWindow | null {
+  return COMPLETED_WINDOWS.find((entry) => entry === candidate) ?? fallback;
 }
 
 function parseBoolean(candidate: string | null, fallback: boolean): boolean {
@@ -97,6 +110,10 @@ export function parseViewConfig(
         COMPLETED_WINDOWS,
         base.display.showCompleted,
       ),
+      showCompletedSubIssues: parseCompletedSubIssues(
+        params.get(COMPLETED_SUB_ISSUES_PARAM),
+        base.display.showCompletedSubIssues,
+      ),
       sortDoneByCompleted: parseBoolean(
         params.get(DONE_ORDER_PARAM),
         base.display.sortDoneByCompleted,
@@ -113,8 +130,12 @@ function sameProperties(
   return left.length === right.length && left.every((entry, index) => entry === right[index]);
 }
 
-export function viewConfigToParams(config: ViewConfig, layout: ViewLayoutMode): URLSearchParams {
-  const fallback = defaultViewConfig(layout);
+export function viewConfigToParams(
+  config: ViewConfig,
+  layout: ViewLayoutMode,
+  page: ViewPage = 'team',
+): URLSearchParams {
+  const fallback = defaultViewConfig(layout, page);
   const params = new URLSearchParams();
   if (!isEmptyFilter(config.filter)) params.set(FILTER_PARAM, encodeFilter(config.filter));
   if (config.groupBy !== fallback.groupBy) params.set(GROUP_PARAM, config.groupBy);
@@ -130,6 +151,9 @@ export function viewConfigToParams(config: ViewConfig, layout: ViewLayoutMode): 
   if (config.display.showCompleted !== fallback.display.showCompleted) {
     params.set(COMPLETED_PARAM, config.display.showCompleted);
   }
+  if (config.display.showCompletedSubIssues !== null) {
+    params.set(COMPLETED_SUB_ISSUES_PARAM, config.display.showCompletedSubIssues);
+  }
   if (config.display.sortDoneByCompleted !== fallback.display.sortDoneByCompleted) {
     params.set(DONE_ORDER_PARAM, config.display.sortDoneByCompleted ? '1' : '0');
   }
@@ -139,13 +163,21 @@ export function viewConfigToParams(config: ViewConfig, layout: ViewLayoutMode): 
   return params;
 }
 
-export function viewConfigSearch(config: ViewConfig, layout: ViewLayoutMode): string {
-  const query = viewConfigToParams(config, layout).toString();
+export function viewConfigSearch(
+  config: ViewConfig,
+  layout: ViewLayoutMode,
+  page: ViewPage = 'team',
+): string {
+  const query = viewConfigToParams(config, layout, page).toString();
   return query.length === 0 ? '' : `?${query}`;
 }
 
-export function displayIsDefault(config: ViewConfig, layout: ViewLayoutMode): boolean {
-  const fallback = defaultViewConfig(layout);
+export function displayIsDefault(
+  config: ViewConfig,
+  layout: ViewLayoutMode,
+  page: ViewPage = 'team',
+): boolean {
+  const fallback = defaultViewConfig(layout, page);
   return (
     config.groupBy === fallback.groupBy &&
     config.subGroupBy === fallback.subGroupBy &&
@@ -154,6 +186,7 @@ export function displayIsDefault(config: ViewConfig, layout: ViewLayoutMode): bo
     showsEmptyGroups(config.display.showEmptyGroups, layout) ===
       showsEmptyGroups(fallback.display.showEmptyGroups, layout) &&
     config.display.showCompleted === fallback.display.showCompleted &&
+    config.display.showCompletedSubIssues === fallback.display.showCompletedSubIssues &&
     config.display.sortDoneByCompleted === fallback.display.sortDoneByCompleted &&
     sameProperties(config.display.properties, fallback.display.properties)
   );

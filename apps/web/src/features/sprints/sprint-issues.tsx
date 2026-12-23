@@ -166,7 +166,20 @@ function SprintIssueBody({
     return <LoadFailed subject="this sprint" onRetry={onRetry} testId="retry-sprint-issues" />;
   }
 
-  if (model.shownCount === 0 && !(layout === 'board' && keepBoardMounted)) {
+  const nothingShown = model.shownCount === 0 && !(layout === 'board' && keepBoardMounted);
+
+  if (nothingShown && !filtered && model.hiddenByDisplay > 0) {
+    return (
+      <EmptyState
+        icon={<Columns3 strokeWidth={1.75} aria-hidden="true" />}
+        title="No open tasks"
+        description="Turn on Closed, or check Display, to see the ones that are hidden."
+        className="flex-1"
+      />
+    );
+  }
+
+  if (nothingShown) {
     return (
       <EmptyState
         icon={

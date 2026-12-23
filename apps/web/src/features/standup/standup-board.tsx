@@ -7,6 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/ui/empty-state.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
+import { revealHiddenRows } from '@/features/filters/display-filter.ts';
 import { FilterBar } from '@/features/filters/filter-bar.tsx';
 import { type IssueGroup, mergedStateResolver } from '@/features/filters/grouping.ts';
 import { HiddenFooter } from '@/features/filters/hidden-footer.tsx';
@@ -214,7 +215,7 @@ function LoadedStandupBoard({
         onRevealDisplay={() =>
           setConfig({
             ...config,
-            display: { ...config.display, showSubIssues: true, showCompleted: 'all' },
+            display: revealHiddenRows(config.display),
           })
         }
       />

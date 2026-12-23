@@ -14,6 +14,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { type RefObject, useMemo, useRef } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { EmptyState } from '@/components/ui/empty-state.tsx';
+import { revealHiddenRows } from '@/features/filters/display-filter.ts';
 import { FilterBar } from '@/features/filters/filter-bar.tsx';
 import type { IssueGroup } from '@/features/filters/grouping.ts';
 import { HiddenFooter } from '@/features/filters/hidden-footer.tsx';
@@ -22,6 +23,7 @@ import type { ViewConfig, ViewLayoutMode } from '@/features/filters/view-config.
 import { viewConfigToState } from '@/features/filters/view-config.ts';
 import { useProvideViewControls } from '@/features/filters/view-controls.tsx';
 import { LoadFailed } from '@/features/issues/load-failed.tsx';
+import { SavedViewTabs } from '@/features/views/saved-view-tabs.tsx';
 import { cn } from '@/lib/cn.ts';
 import { useHotkey } from '@/lib/keyboard/index.ts';
 import { ApiError } from '@/lib/query/fetcher.ts';
@@ -96,7 +98,7 @@ export function TeamView({ teamKey, layout }: TeamViewProps) {
   const revealDisplay = () =>
     setConfig({
       ...config,
-      display: { ...config.display, showSubIssues: true, showCompleted: 'all' },
+      display: revealHiddenRows(config.display),
     });
 
   return (
@@ -120,6 +122,13 @@ export function TeamView({ teamKey, layout }: TeamViewProps) {
         </div>
       </div>
 
+      <SavedViewTabs
+        views={views.data ?? []}
+        teamId={teamId}
+        layout={layout}
+        activeViewId={searchParams.get(VIEW_PARAM)}
+      />
+
       <FilterBar
         teamId={teamId}
         teamName={team.name}
@@ -141,6 +150,7 @@ export function TeamView({ teamKey, layout }: TeamViewProps) {
         config={config}
         layout={layout}
         filtered={model.filtered}
+        hiddenByDisplay={model.hiddenByDisplay}
         empty={model.shownCount === 0}
         loading={issues.isPending}
         failed={issues.isLoadingError || accessDenied}
@@ -192,6 +202,7 @@ interface TeamContentProps {
   readonly config: ViewConfig;
   readonly layout: ViewLayoutMode;
   readonly filtered: boolean;
+  readonly hiddenByDisplay: number;
   readonly empty: boolean;
   readonly loading: boolean;
   readonly failed: boolean;
@@ -214,6 +225,7 @@ function TeamContent({
   config,
   layout,
   filtered,
+  hiddenByDisplay,
   empty,
   loading,
   failed,
@@ -245,6 +257,17 @@ function TeamContent({
             Clear the last filter
           </Button>
         }
+      />
+    );
+  }
+
+  if (showEmptyState && hiddenByDisplay > 0) {
+    return (
+      <EmptyState
+        icon={<Columns3 strokeWidth={1.75} aria-hidden="true" />}
+        title="No open issues"
+        description="Turn on Closed, or check Display, to see the ones that are hidden."
+        className="flex-1"
       />
     );
   }

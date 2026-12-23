@@ -352,6 +352,7 @@ export function boardVisibilityConfig(config: ViewConfig) {
       showSubIssues: config.display.showSubIssues,
       showEmptyGroups: config.display.showEmptyGroups,
       showCompleted: config.display.showCompleted,
+      showCompletedSubIssues: config.display.showCompletedSubIssues,
     },
   };
 }

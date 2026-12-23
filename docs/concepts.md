@@ -251,6 +251,18 @@ A **saved view** is a filter you named and kept. Views are shared with the
 workspace or private to you, and a private view is delivered to its owner alone
 over the realtime stream.
 
+On a team's list and board, the views saved for that team appear as tabs above
+the filters. **All issues** returns to the unsaved view. Opening a view applies
+exactly the display options it stored, and changing them there leaves your own
+display options for the team alone.
+
+**Closed**, beside the filters, shows or hides completed and canceled issues.
+It starts off, except on Standup, where finished work is part of the picture.
+Clicking it while it is off shows closed issues and opens separate switches for
+issues and sub-issues. The cross on the chip hides both again. The **Completed issues** choices
+under **Display** set one time window for both. Either way the choice is saved
+with the view.
+
 Views are the thing to reach for when you keep re-applying the same three
 filters. `Bugs in progress with no assignee` deserves to be a view.
 

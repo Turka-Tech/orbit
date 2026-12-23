@@ -449,6 +449,7 @@ export const displayOptionsSchema = z.object({
   showSubIssues: z.boolean().default(true),
   showEmptyGroups: z.boolean().nullable().default(null),
   showCompleted: z.enum(COMPLETED_WINDOWS).default('all'),
+  showCompletedSubIssues: z.enum(COMPLETED_WINDOWS).nullable().default(null),
   sortDoneByCompleted: z.boolean().default(true),
   properties: z.array(z.enum(DISPLAY_PROPERTIES)).default([...DISPLAY_PROPERTIES]),
 });
@@ -473,11 +474,16 @@ export function showsEmptyGroups(
   return chosen ?? layout === 'board';
 }
 
+export function completedSubIssueWindow(display: DisplayOptions): CompletedWindow {
+  return display.showCompletedSubIssues ?? display.showCompleted;
+}
+
 export function defaultDisplayOptions(_layout: ViewLayout): DisplayOptions {
   return {
     showSubIssues: true,
     showEmptyGroups: null,
     showCompleted: 'all',
+    showCompletedSubIssues: null,
     sortDoneByCompleted: true,
     properties: [...DEFAULT_DISPLAY_PROPERTIES],
   };

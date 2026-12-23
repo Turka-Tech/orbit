@@ -202,7 +202,20 @@ function ProjectIssueBody({
   if (failed)
     return <LoadFailed subject="these issues" onRetry={onRetry} testId="retry-project-issues" />;
 
-  if (model.shownCount === 0 && !(layout === 'board' && keepBoardMounted)) {
+  const nothingShown = model.shownCount === 0 && !(layout === 'board' && keepBoardMounted);
+
+  if (nothingShown && !filtered && model.hiddenByDisplay > 0) {
+    return (
+      <EmptyState
+        icon={<Columns3 strokeWidth={1.75} aria-hidden="true" />}
+        title="No open issues"
+        description="Turn on Closed, or check Display, to see the ones that are hidden."
+        className="flex-1"
+      />
+    );
+  }
+
+  if (nothingShown) {
     return (
       <EmptyState
         icon={

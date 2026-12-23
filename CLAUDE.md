@@ -4,6 +4,14 @@ Free, realtime, keyboard-first task manager. The UX polish of the best paid task
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to pick work, how to test, and how a pull request is reviewed.
 
+## This fork
+
+`Turka-Tech/orbit` is a fork of `Noveum/orbit`, modified for our own requirements and self-deployed. It is not a base for contributing back.
+
+- Push only to `Turka-Tech/orbit`. Never push to or open pull requests or issues against `Noveum/orbit`.
+- `gh` can default to the parent repository in a fork, so pass `--repo Turka-Tech/orbit` explicitly.
+- `orbit.noveum.ai` and the Cloudflare Workers named below belong to upstream, not to our deployment.
+
 ## Hard rules
 
 1. **Bun is the package manager and the script runner.** There is no pnpm, no npm, no yarn, no Turbo, and no `node_modules` produced by anything but `bun install`. Every command in this file starts with `bun`. The deployed runtime is node, so shipped code must not import a Bun built-in.

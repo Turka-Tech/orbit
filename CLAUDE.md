@@ -2,6 +2,8 @@
 
 Free, realtime, keyboard-first task manager. The UX polish of the best paid task managers with the breadth of the open-source ones, plus docs, files, notifications, GitHub, and an MCP server. No pricing, no billing, no paid tiers anywhere.
 
+[`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to pick work, how to test, and how a pull request is reviewed.
+
 ## Hard rules
 
 1. **Bun is the package manager and the script runner.** There is no pnpm, no npm, no yarn, no Turbo, and no `node_modules` produced by anything but `bun install`. Every command in this file starts with `bun`. The deployed runtime is node, so shipped code must not import a Bun built-in.
@@ -9,7 +11,7 @@ Free, realtime, keyboard-first task manager. The UX polish of the best paid task
 3. **No AI attribution.** Never mention Claude, Anthropic, Codex, or AI tooling in commits, branches, PRs, code, or docs.
 4. **No em-dash characters** in code, copy, docs, or commit messages. Use commas, colons, or separate sentences.
 5. **Strict types only.** `any` is a lint error. Non-null assertions are a lint error. `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` are on. Validate every external input with Zod.
-6. **Every check green before you finish.** `bun run verify` runs lint, comment policy, typecheck, and tests.
+6. **Every check green before you finish.** `bun run verify` runs lint, comment policy, typecheck, and tests. Then check the diff for comments added out of habit and for em-dashes, the two most common reasons a good change bounces in review.
 
 ## Bun is the toolchain, not the runtime
 

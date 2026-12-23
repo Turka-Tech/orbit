@@ -5,6 +5,7 @@ import { Columns3, LayoutList, SearchX } from 'lucide-react';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge.tsx';
 import { EmptyState } from '@/components/ui/empty-state.tsx';
+import { revealHiddenRows } from '@/features/filters/display-filter.ts';
 import { FilterBar } from '@/features/filters/filter-bar.tsx';
 import type { IssueGroup } from '@/features/filters/grouping.ts';
 import { mergedStateResolver } from '@/features/filters/grouping.ts';
@@ -193,7 +194,7 @@ function SavedViewBody({ view }: { view: View }) {
         onRevealDisplay={() =>
           setEdited({
             ...config,
-            display: { ...config.display, showSubIssues: true, showCompleted: 'all' },
+            display: revealHiddenRows(config.display),
           })
         }
       />

@@ -1,4 +1,5 @@
-import type { DisplayOptions } from '@orbit/shared/filters';
+import type { CompletedWindow, DisplayOptions } from '@orbit/shared/filters';
+import { completedSubIssueWindow } from '@orbit/shared/filters';
 import type { Issue, WorkflowState } from '@/lib/query/schemas.ts';
 import { COMPLETED_WINDOW_DAYS } from './view-config.ts';
 
@@ -24,23 +25,43 @@ function completedAtMs(issue: Issue): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
+function withinWindow(issue: Issue, window: CompletedWindow, now: number): boolean {
+  if (window === 'none') return false;
+  const cutoff = completedCutoff(COMPLETED_WINDOW_DAYS[window], now);
+  if (cutoff === null) return true;
+  const finished = completedAtMs(issue);
+  return finished === null || finished >= cutoff;
+}
+
 export function applyDisplayFilters(
   issues: readonly Issue[],
   display: DisplayOptions,
   states: ReadonlyMap<string, WorkflowState>,
   now: number = Date.now(),
 ): DisplayFilterResult {
-  const cutoff = completedCutoff(COMPLETED_WINDOW_DAYS[display.showCompleted], now);
+  const subIssueWindow = completedSubIssueWindow(display);
   const kept = issues.filter((issue) => {
-    if (!display.showSubIssues && issue.parentId !== null) return false;
-    if (cutoff === null || !isCompleted(issue, states)) return true;
-    if (display.showCompleted === 'none') return false;
-    const finished = completedAtMs(issue);
-    return finished === null ? true : finished >= cutoff;
+    const isSubIssue = issue.parentId !== null;
+    if (!display.showSubIssues && isSubIssue) return false;
+    if (!isCompleted(issue, states)) return true;
+    return withinWindow(issue, isSubIssue ? subIssueWindow : display.showCompleted, now);
   });
   return { issues: kept, hidden: issues.length - kept.length };
 }
 
 export function displayFiltersHideRows(display: DisplayOptions): boolean {
-  return !display.showSubIssues || display.showCompleted !== 'all';
+  return (
+    !display.showSubIssues ||
+    display.showCompleted !== 'all' ||
+    completedSubIssueWindow(display) !== 'all'
+  );
+}
+
+export function revealHiddenRows(display: DisplayOptions): DisplayOptions {
+  return {
+    ...display,
+    showSubIssues: true,
+    showCompleted: 'all',
+    showCompletedSubIssues: null,
+  };
 }

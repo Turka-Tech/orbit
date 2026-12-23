@@ -7,6 +7,7 @@ import type { ReactNode, RefObject } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/ui/empty-state.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
+import { revealHiddenRows } from '@/features/filters/display-filter.ts';
 import { DisplayMenu } from '@/features/filters/display-menu.tsx';
 import type { IssueGroup } from '@/features/filters/grouping.ts';
 import { mergedStateResolver } from '@/features/filters/grouping.ts';
@@ -154,7 +155,7 @@ export function MyIssuesView({ banner = null }: { readonly banner?: ReactNode } 
         onRevealDisplay={() =>
           setConfig({
             ...config,
-            display: { ...config.display, showSubIssues: true, showCompleted: 'all' },
+            display: revealHiddenRows(config.display),
           })
         }
       />

@@ -29,6 +29,21 @@ describe('view config url round trip', () => {
     expect(viewConfigSearch(defaultViewConfig('board'), 'board')).toBe('');
   });
 
+  it('starts with closed issues hidden, except where finished work is the point', () => {
+    for (const page of ['team', 'project', 'cycle', 'saved_view'] as const) {
+      expect(defaultViewConfig('board', page).display.showCompleted).toBe('none');
+    }
+    for (const page of ['standup', 'my_issues'] as const) {
+      expect(defaultViewConfig('board', page).display.showCompleted).toBe('all');
+    }
+  });
+
+  it('writes closed issues to the url only when they differ from the page default', () => {
+    const shown = defaultViewConfig('board', 'standup');
+    expect(viewConfigToParams(shown, 'board', 'standup').get('done')).toBeNull();
+    expect(viewConfigToParams(shown, 'board', 'team').get('done')).toBe('all');
+  });
+
   it('parses the defaults back from an empty query', () => {
     expect(parseViewConfig(new URLSearchParams(), 'list')).toEqual(defaultViewConfig('list'));
     expect(parseViewConfig(new URLSearchParams(), 'board')).toEqual(defaultViewConfig('board'));
@@ -44,6 +59,7 @@ describe('view config url round trip', () => {
         showSubIssues: false,
         showEmptyGroups: true,
         showCompleted: 'week',
+        showCompletedSubIssues: 'none',
         sortDoneByCompleted: false,
         properties: ['priority', 'assignee'],
       },
@@ -98,6 +114,7 @@ describe('view config url round trip', () => {
         showSubIssues: false,
         showEmptyGroups: true,
         showCompleted: 'none',
+        showCompletedSubIssues: 'all',
         sortDoneByCompleted: true,
         properties: ['identifier', 'status'],
       },
@@ -131,7 +148,7 @@ describe('view config url round trip', () => {
     expect(parsed.orderBy).toBe('manual');
     expect(parsed.display.properties).toEqual(['priority']);
     expect(parsed.display.showSubIssues).toBe(true);
-    expect(parsed.display.showCompleted).toBe('all');
+    expect(parsed.display.showCompleted).toBe('none');
   });
 });
 

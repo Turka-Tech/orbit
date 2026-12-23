@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
-import { act, render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 
 let search = '';
 
@@ -29,6 +29,15 @@ function Harness() {
     setOrderBy: (value) => setConfig({ ...config, orderBy: value }),
   };
   return null;
+}
+
+function ClosedHarness({ page }: { readonly page: 'project' | 'standup' }) {
+  const { config, setConfig } = useViewConfig(null, 'board', page);
+  return (
+    <button type="button" onClick={() => setConfig({ ...config, orderBy: 'priority' })}>
+      {config.display.showCompleted}
+    </button>
+  );
 }
 
 const CARRIED: readonly string[] = ['person'];
@@ -139,6 +148,37 @@ describe('useViewConfig url sync', () => {
 
     expect(urlSearch()).toContain('view=view_1');
     expect(urlSearch()).toContain('order=priority');
+  });
+
+  it('shows a saved view as stored instead of mixing in the display kept for the team', () => {
+    render(<Harness />);
+    act(() => captured?.setOrderBy('priority'));
+    cleanup();
+
+    setUrl('view=view_1');
+    render(<Harness />);
+    expect(captured?.orderBy).toBe('manual');
+  });
+
+  it('keeps edits made on a saved view out of the display kept for the team', () => {
+    setUrl('view=view_1');
+    render(<Harness />);
+    act(() => captured?.setOrderBy('priority'));
+    cleanup();
+
+    setUrl('');
+    render(<Harness />);
+    expect(captured?.orderBy).toBe('manual');
+  });
+
+  it('does not carry one page default for closed issues over to another page', () => {
+    render(<ClosedHarness page="project" />);
+    expect(screen.getByRole('button')).toHaveTextContent('none');
+    act(() => screen.getByRole('button').click());
+    cleanup();
+
+    render(<ClosedHarness page="standup" />);
+    expect(screen.getByRole('button')).toHaveTextContent('all');
   });
 
   it('carries a param the page owns through a write it did not make', async () => {

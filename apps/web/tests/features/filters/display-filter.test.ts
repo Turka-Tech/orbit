@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test';
+import type { DisplayOptions } from '@orbit/shared/filters';
 import { defaultDisplayOptions } from '@orbit/shared/filters';
 import type { Issue, WorkflowState } from '@/lib/query/schemas.ts';
 import {
   applyDisplayFilters,
   displayFiltersHideRows,
+  revealHiddenRows,
 } from '../../../src/features/filters/display-filter.ts';
 
 const NOW = Date.parse('2026-07-23T12:00:00.000Z');
@@ -105,6 +107,41 @@ describe('display filters', () => {
     expect(applyDisplayFilters(rows, display, states, NOW).hidden).toBe(1);
   });
 
+  it('shows closed issues and closed sub-issues independently', () => {
+    const closed = { stateId: done.id, completedAt: '2026-07-23T00:00:00.000Z' };
+    const rows = [
+      issue({ id: 'open' }),
+      issue({ id: 'closed', ...closed }),
+      issue({ id: 'open-sub', parentId: 'open' }),
+      issue({ id: 'closed-sub', parentId: 'open', ...closed }),
+    ];
+    const kept = (patch: Partial<DisplayOptions>) =>
+      applyDisplayFilters(
+        rows,
+        { ...defaultDisplayOptions('list'), ...patch },
+        states,
+        NOW,
+      ).issues.map((row) => row.id);
+
+    expect(kept({ showCompletedSubIssues: 'none' })).toEqual(['open', 'closed', 'open-sub']);
+    expect(kept({ showCompleted: 'none', showCompletedSubIssues: 'all' })).toEqual([
+      'open',
+      'open-sub',
+      'closed-sub',
+    ]);
+    expect(kept({ showCompleted: 'none' })).toEqual(['open', 'open-sub']);
+  });
+
+  it('reveals every hidden row', () => {
+    const hidden = {
+      ...defaultDisplayOptions('list'),
+      showSubIssues: false,
+      showCompleted: 'none' as const,
+      showCompletedSubIssues: 'week' as const,
+    };
+    expect(displayFiltersHideRows(revealHiddenRows(hidden))).toBe(false);
+  });
+
   it('knows when display options can hide rows at all', () => {
     expect(displayFiltersHideRows(defaultDisplayOptions('list'))).toBe(false);
     expect(displayFiltersHideRows({ ...defaultDisplayOptions('list'), showSubIssues: false })).toBe(
@@ -112,6 +149,9 @@ describe('display filters', () => {
     );
     expect(
       displayFiltersHideRows({ ...defaultDisplayOptions('list'), showCompleted: 'week' }),
+    ).toBe(true);
+    expect(
+      displayFiltersHideRows({ ...defaultDisplayOptions('list'), showCompletedSubIssues: 'none' }),
     ).toBe(true);
   });
 });

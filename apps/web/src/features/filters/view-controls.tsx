@@ -19,7 +19,7 @@ export function useProvideViewControls(
   return useMemo<ViewControls>(
     () => ({
       capability: capabilityFor(page, layout),
-      displayModified: !displayIsDefault(config, layout),
+      displayModified: !displayIsDefault(config, layout, page),
     }),
     [page, layout, config],
   );

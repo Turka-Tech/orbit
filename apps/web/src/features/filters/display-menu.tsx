@@ -144,7 +144,12 @@ export function DisplayMenu({
         <DropdownMenuLabel>Completed issues</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={config.display.showCompleted}
-          onValueChange={(value) => setDisplay({ showCompleted: value as CompletedWindow })}
+          onValueChange={(value) =>
+            setDisplay({
+              showCompleted: value as CompletedWindow,
+              showCompletedSubIssues: null,
+            })
+          }
         >
           {COMPLETED_WINDOWS.map((window) => (
             <DropdownMenuRadioItem

@@ -24,7 +24,8 @@ const storedDisplaySchema = z.object({
   orderBy: z.enum(ISSUE_ORDERINGS),
   showSubIssues: z.boolean(),
   showEmptyGroups: z.boolean().nullable().default(null),
-  showCompleted: z.enum(COMPLETED_WINDOWS).default('all'),
+  showCompleted: z.enum(COMPLETED_WINDOWS).optional(),
+  showCompletedSubIssues: z.enum(COMPLETED_WINDOWS).nullable().default(null),
   sortDoneByCompleted: z.boolean().default(true),
   properties: z.array(z.enum(DISPLAY_PROPERTIES)),
 });
@@ -50,14 +51,16 @@ export function readStoredDisplay(
   }
 }
 
-function toStored(config: ViewConfig): StoredDisplay {
+function toStored(config: ViewConfig, fallback: ViewConfig): StoredDisplay {
+  const { showCompleted } = config.display;
   return {
     groupBy: config.groupBy,
     subGroupBy: config.subGroupBy,
     orderBy: config.orderBy,
     showSubIssues: config.display.showSubIssues,
     showEmptyGroups: config.display.showEmptyGroups,
-    showCompleted: config.display.showCompleted,
+    ...(showCompleted === fallback.display.showCompleted ? {} : { showCompleted }),
+    showCompletedSubIssues: config.display.showCompletedSubIssues,
     sortDoneByCompleted: config.display.sortDoneByCompleted,
     properties: [...config.display.properties],
   };
@@ -67,9 +70,13 @@ export function writeStoredDisplay(
   teamId: string | null,
   layout: ViewLayoutMode,
   config: ViewConfig,
+  fallback: ViewConfig,
 ): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(displayStorageKey(teamId, layout), JSON.stringify(toStored(config)));
+  window.localStorage.setItem(
+    displayStorageKey(teamId, layout),
+    JSON.stringify(toStored(config, fallback)),
+  );
 }
 
 function withStored(base: ViewConfig, stored: StoredDisplay | null): ViewConfig {
@@ -82,7 +89,8 @@ function withStored(base: ViewConfig, stored: StoredDisplay | null): ViewConfig 
     display: {
       showSubIssues: stored.showSubIssues,
       showEmptyGroups: stored.showEmptyGroups,
-      showCompleted: stored.showCompleted,
+      showCompleted: stored.showCompleted ?? base.display.showCompleted,
+      showCompletedSubIssues: stored.showCompletedSubIssues,
       sortDoneByCompleted: stored.sortDoneByCompleted,
       properties: stored.properties,
     },
@@ -141,11 +149,13 @@ export function useViewConfig(
     setStored(readStoredDisplay(teamId, layout));
   }, [teamId, layout]);
 
+  const carried = searchParams.get(VIEW_PARAM);
+
   const fromUrl = useMemo(() => {
-    const base = withStored(defaultViewConfig(layout), stored);
+    const base = withStored(defaultViewConfig(layout, page), carried === null ? stored : null);
     const parsed = parseViewConfig(new URLSearchParams(searchParams.toString()), layout, base);
     return applyCapabilities(parsed, page, layout);
-  }, [searchParams, layout, stored, page]);
+  }, [searchParams, layout, stored, page, carried]);
 
   const current = searchParams.toString();
 
@@ -192,16 +202,18 @@ export function useViewConfig(
   }, [flush]);
 
   const config = pending ?? fromUrl;
-  const carried = searchParams.get(VIEW_PARAM);
 
   const setConfig = useCallback(
     (next: ViewConfig) => {
       const sanitized = applyCapabilities(next, page, layout);
-      writeStoredDisplay(teamId, layout, sanitized);
-      setStored(toStored(sanitized));
+      if (carried === null) {
+        const fallback = defaultViewConfig(layout, page);
+        writeStoredDisplay(teamId, layout, sanitized, fallback);
+        setStored(toStored(sanitized, fallback));
+      }
       setPending(sanitized);
 
-      const search = withViewParam(viewConfigSearch(sanitized, layout), carried);
+      const search = withViewParam(viewConfigSearch(sanitized, layout, page), carried);
       if (search.replace(/^\?/, '') === syncedSearch.current) {
         if (syncTimer.current !== undefined) clearTimeout(syncTimer.current);
         syncTimer.current = undefined;

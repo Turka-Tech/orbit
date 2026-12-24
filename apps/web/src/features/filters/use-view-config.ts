@@ -18,7 +18,10 @@ import {
   viewConfigSearch,
 } from './view-config.ts';
 
+const STORED_DISPLAY_VERSION = 2;
+
 const storedDisplaySchema = z.object({
+  version: z.number().default(1),
   groupBy: z.enum(GROUP_BY_FIELDS),
   subGroupBy: z.enum(GROUP_BY_FIELDS).default('none'),
   orderBy: z.enum(ISSUE_ORDERINGS),
@@ -45,15 +48,25 @@ export function readStoredDisplay(
   if (raw === null) return null;
   try {
     const parsed = storedDisplaySchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
+    return parsed.success ? withSubIssuesShown(parsed.data) : null;
   } catch {
     return null;
   }
 }
 
+function withSubIssuesShown(stored: StoredDisplay): StoredDisplay {
+  if (stored.version >= STORED_DISPLAY_VERSION) return stored;
+  return {
+    ...stored,
+    version: STORED_DISPLAY_VERSION,
+    properties: [...new Set([...stored.properties, 'subIssues' as const])],
+  };
+}
+
 function toStored(config: ViewConfig, fallback: ViewConfig): StoredDisplay {
   const { showCompleted } = config.display;
   return {
+    version: STORED_DISPLAY_VERSION,
     groupBy: config.groupBy,
     subGroupBy: config.subGroupBy,
     orderBy: config.orderBy,

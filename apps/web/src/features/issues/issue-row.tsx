@@ -2,10 +2,11 @@
 
 import type { DisplayProperty } from '@orbit/shared/filters';
 import { DEFAULT_DISPLAY_PROPERTIES } from '@orbit/shared/filters';
+import { ChevronRight, CornerDownRight } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { cn } from '@/lib/cn.ts';
-import { revealOnHover } from '@/lib/interaction.ts';
+import { revealOnHover, tabHover } from '@/lib/interaction.ts';
 import { resolveIssueActor } from '@/lib/query/issue-actors.ts';
 import type { Issue, Label, Member, WorkflowState } from '@/lib/query/schemas.ts';
 import { usePrefetchIssueDetail } from '@/lib/query/use-issues.ts';
@@ -13,11 +14,15 @@ import { IssueActionsMenu } from './issue-actions.tsx';
 import { IssueActorDisplay } from './issue-actor.tsx';
 import { IssueLink } from './issue-link.tsx';
 import { MetaChip, MetaDate } from './issue-meta.tsx';
+import type { SubIssueProgress } from './issue-tree.ts';
 import { PriorityGlyph } from './priority-glyph.tsx';
 import { ReviewerAvatars } from './reviewer-avatars.tsx';
 import { StateGlyph } from './state-glyph.tsx';
+import { SubIssueGlyph } from './sub-issue-glyph.tsx';
 
 export const ROW_HEIGHT = 28;
+
+const INDENT_PX = 22;
 
 export interface IssueRowProps {
   readonly issue: Issue;
@@ -28,7 +33,10 @@ export interface IssueRowProps {
   readonly creator?: Member | undefined;
   readonly project?: { readonly name: string; readonly color: string } | undefined;
   readonly cycle?: { readonly name: string } | undefined;
-  readonly subIssueCount?: number;
+  readonly depth?: number;
+  readonly progress?: SubIssueProgress | null;
+  readonly expanded?: boolean;
+  readonly onToggleSubIssues?: () => void;
   readonly active: boolean;
   readonly selected: boolean;
   readonly properties?: readonly DisplayProperty[];
@@ -46,7 +54,10 @@ export function IssueRow({
   creator,
   project,
   cycle,
-  subIssueCount = 0,
+  depth = 0,
+  progress = null,
+  expanded = false,
+  onToggleSubIssues,
   active,
   selected,
   properties = DEFAULT_DISPLAY_PROPERTIES,
@@ -74,7 +85,10 @@ export function IssueRow({
         selected && 'bg-accent-soft',
       )}
     >
-      <span className="flex size-4 items-center justify-center">
+      <span
+        className="flex size-4 shrink-0 items-center justify-center"
+        style={{ marginRight: depth * INDENT_PX }}
+      >
         <Checkbox
           checked={selected}
           onCheckedChange={onToggleSelected}
@@ -100,18 +114,33 @@ export function IssueRow({
           {issue.identifier}
         </span>
       ) : null}
+      {shows('subIssues') ? (
+        <SubIssueSlot
+          issue={issue}
+          depth={depth}
+          progress={progress}
+          expanded={expanded}
+          onToggle={onToggleSubIssues}
+          onFocus={onFocus}
+        />
+      ) : null}
       {shows('status') && state !== undefined ? (
         <StateGlyph category={state.category} color={state.color} title={state.name} />
       ) : null}
-      <IssueLink
-        identifier={issue.identifier}
-        onPlainClick={onOpen}
-        onFocus={onFocus}
-        prefetch={false}
-        className="min-w-0 flex-1 truncate rounded-sm text-text"
-      >
-        {issue.title}
-      </IssueLink>
+      <span className="relative flex min-w-0 flex-1 items-center gap-2">
+        <IssueLink
+          identifier={issue.identifier}
+          onPlainClick={onOpen}
+          onFocus={onFocus}
+          prefetch={false}
+          className="min-w-0 truncate rounded-sm text-text after:absolute after:inset-0"
+        >
+          {issue.title}
+        </IssueLink>
+        {shows('subIssues') && progress !== null ? (
+          <SubIssueCount identifier={issue.identifier} progress={progress} />
+        ) : null}
+      </span>
       {shows('labels') ? (
         <span className="hidden items-center gap-1 sm:flex">
           {labels.slice(0, 2).map((label) => (
@@ -134,7 +163,6 @@ export function IssueRow({
         creator={creator}
         project={project}
         cycle={cycle}
-        subIssueCount={subIssueCount}
         properties={properties}
       />
       <ReviewerAvatars reviewers={reviewers} />
@@ -146,24 +174,81 @@ export function IssueRow({
   );
 }
 
+function SubIssueSlot({
+  issue,
+  depth,
+  progress,
+  expanded,
+  onToggle,
+  onFocus,
+}: {
+  readonly issue: Issue;
+  readonly depth: number;
+  readonly progress: SubIssueProgress | null;
+  readonly expanded: boolean;
+  readonly onToggle: (() => void) | undefined;
+  readonly onFocus: () => void;
+}) {
+  const detached = depth === 0 && issue.parentId !== null;
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center">
+      {progress === null ? null : (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={`Sub-issues of ${issue.identifier}`}
+          onClick={onToggle}
+          onFocus={onFocus}
+          className={cn(
+            'relative flex size-4 items-center justify-center rounded-sm text-muted after:absolute after:-inset-1.5',
+            tabHover,
+          )}
+        >
+          <ChevronRight className={cn('size-3.5', expanded && 'rotate-90')} aria-hidden="true" />
+        </button>
+      )}
+      {progress === null && detached ? (
+        <CornerDownRight className="size-3 text-faint" role="img" aria-label="Sub-issue" />
+      ) : null}
+    </span>
+  );
+}
+
+function SubIssueCount({
+  identifier,
+  progress: { closed, total },
+}: {
+  readonly identifier: string;
+  readonly progress: SubIssueProgress;
+}) {
+  return (
+    <span
+      data-testid={`sub-issue-count-${identifier}`}
+      className="flex shrink-0 items-center gap-1 rounded-sm bg-surface-3 px-1 text-2xs text-muted"
+    >
+      <SubIssueGlyph />
+      <span data-numeric aria-hidden="true">
+        {closed}/{total}
+      </span>
+      <span className="sr-only">
+        {closed} of {total} sub-issues closed
+      </span>
+    </span>
+  );
+}
+
 interface RowMetaProps {
   readonly issue: Issue;
   readonly creator: Member | undefined;
   readonly project: { readonly name: string; readonly color: string } | undefined;
   readonly cycle: { readonly name: string } | undefined;
-  readonly subIssueCount: number;
   readonly properties: readonly DisplayProperty[];
 }
 
-function RowMeta({ issue, creator, project, cycle, subIssueCount, properties }: RowMetaProps) {
+function RowMeta({ issue, creator, project, cycle, properties }: RowMetaProps) {
   const shows = (property: DisplayProperty) => properties.includes(property);
   return (
     <>
-      {shows('subIssues') && subIssueCount > 0 ? (
-        <span data-numeric className="shrink-0 text-2xs text-faint" title="Sub-issues">
-          {subIssueCount}
-        </span>
-      ) : null}
       {shows('project') && project !== undefined ? (
         <MetaChip
           label={project.name}

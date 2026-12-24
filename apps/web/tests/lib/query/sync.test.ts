@@ -1094,3 +1094,12 @@ describe('standup realtime scopes', () => {
     expect(admitsNewRows('aiOnly=false')).toBe(true);
   });
 });
+
+describe('sub-issue lists', () => {
+  it('holds only the children of the parents it asked for', () => {
+    const search = 'parentIds=parent_1%2Cparent_2';
+    expect(belongsInList(search, issue({ parentId: 'parent_2' }))).toBe(true);
+    expect(belongsInList(search, issue({ parentId: 'parent_3' }))).toBe(false);
+    expect(belongsInList(search, issue({ parentId: null }))).toBe(false);
+  });
+});

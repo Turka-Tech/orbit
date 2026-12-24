@@ -98,9 +98,9 @@ mock.module('../../../src/features/issues/workspace-provider.tsx', () => ({
   useWorkspace: () => workspace,
 }));
 
-function renderList() {
+function renderList(listed: Issue[] = issues) {
   const groups = groupIssues(
-    issues,
+    listed,
     'state',
     { states: [todo], members: [], projects: [], cycles: [], labels: [] },
     { showEmptyGroups: false, ordering: 'manual' },
@@ -163,6 +163,74 @@ describe('every listed issue is a link', () => {
       const row = await screen.findByTestId(`issue-row-${identifier}`);
       expect(within(row).getByRole('link').getAttribute('href')).toBe(`/issue/${identifier}`);
     }
+  });
+
+  describe('sub-issues', () => {
+    const child = issue({ id: 'issue_3', identifier: 'ENG-3', parentId: 'issue_1' });
+
+    it('marks the parent with a count and folds its sub-issues away', async () => {
+      const user = userEvent.setup();
+      renderList([...issues, child]);
+
+      const parent = await screen.findByTestId('issue-row-ENG-1');
+      expect(within(parent).getByTestId('sub-issue-count-ENG-1')).toHaveTextContent(
+        '0 of 1 sub-issues closed',
+      );
+      expect(screen.getByTestId('issue-row-ENG-3')).toBeInTheDocument();
+      expect(screen.queryByTestId('sub-issue-count-ENG-2')).toBeNull();
+
+      await user.click(within(parent).getByRole('button', { name: 'Sub-issues of ENG-1' }));
+
+      expect(screen.queryByTestId('issue-row-ENG-3')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Sub-issues of ENG-1', expanded: false }),
+      ).toBeInTheDocument();
+    });
+
+    it('folds and unfolds the active row with the arrow keys', async () => {
+      const user = userEvent.setup();
+      renderList([...issues, child]);
+      await screen.findByTestId('issue-row-ENG-3');
+
+      await user.keyboard('{ArrowLeft}');
+      expect(screen.queryByTestId('issue-row-ENG-3')).toBeNull();
+
+      await user.keyboard('{ArrowRight}');
+      expect(screen.getByTestId('issue-row-ENG-3')).toBeInTheDocument();
+    });
+
+    it('labels a sub-issue whose parent is not listed', async () => {
+      renderList([child]);
+
+      const row = await screen.findByTestId('issue-row-ENG-3');
+      expect(within(row).getByRole('img', { name: 'Sub-issue' })).toBeInTheDocument();
+    });
+
+    it('leaves sub-issues outside the current filter out of select all', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = ((input: RequestInfo | URL) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(
+              String(input).includes('parentIds=') ? { issues: [child], nextCursor: null } : {},
+            ),
+            { headers: { 'content-type': 'application/json' } },
+          ),
+        )) as typeof fetch;
+      try {
+        const user = userEvent.setup();
+        renderList();
+        const row = await screen.findByTestId('issue-row-ENG-3');
+
+        await user.keyboard('{Control>}a{/Control}');
+
+        expect(screen.getByRole('checkbox', { name: 'Select ENG-1' })).toBeChecked();
+        expect(within(row).getByRole('checkbox')).not.toBeChecked();
+      } finally {
+        cleanup();
+        globalThis.fetch = realFetch;
+      }
+    });
   });
 
   it('peeks the row whose title has focus when space is pressed', async () => {

@@ -119,6 +119,12 @@ export function allIssuesSearch(
   return params.toString();
 }
 
+export function subIssuesSearch(parentIds: readonly string[]): string {
+  const params = searchParams(DEFAULT_ISSUE_QUERY);
+  params.set('parentIds', parentIds.join(','));
+  return params.toString();
+}
+
 export function cycleIssuesSearch(
   cycleId: string,
   query: IssueQuery = { ...DEFAULT_ISSUE_QUERY, orderBy: 'updated' },

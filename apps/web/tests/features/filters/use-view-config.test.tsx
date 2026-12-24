@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { defaultViewConfig } from '../../../src/features/filters/view-config.ts';
 
 let search = '';
 
@@ -9,7 +10,7 @@ mock.module('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search),
 }));
 
-const { URL_SYNC_DELAY_MS, useViewConfig } = await import(
+const { readStoredDisplay, URL_SYNC_DELAY_MS, useViewConfig, writeStoredDisplay } = await import(
   '../../../src/features/filters/use-view-config.ts'
 );
 
@@ -221,5 +222,36 @@ describe('useViewConfig url sync', () => {
     await wait(URL_SYNC_DELAY_MS + 80);
 
     expect(urlSearch()).toBe('order=priority');
+  });
+});
+
+describe('display settings saved before sub-issues were shown by default', () => {
+  const key = 'orbit.display.team_1.list';
+  const properties = ['priority', 'identifier', 'status'];
+  const saved = { groupBy: 'state', orderBy: 'manual', showSubIssues: true, properties };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('gains sub-issues once', () => {
+    window.localStorage.setItem(key, JSON.stringify(saved));
+    expect(readStoredDisplay('team_1', 'list')?.properties).toEqual([
+      'priority',
+      'identifier',
+      'status',
+      'subIssues',
+    ]);
+  });
+
+  it('leaves sub-issues off when they were turned off since', () => {
+    const fallback = defaultViewConfig('list');
+    writeStoredDisplay(
+      'team_1',
+      'list',
+      { ...fallback, display: { ...fallback.display, properties: ['priority'] } },
+      fallback,
+    );
+    expect(readStoredDisplay('team_1', 'list')?.properties).toEqual(['priority']);
   });
 });

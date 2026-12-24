@@ -3,6 +3,7 @@
 import type { DisplayProperty } from '@orbit/shared/filters';
 import { DEFAULT_DISPLAY_PROPERTIES } from '@orbit/shared/filters';
 import { permissionsFor } from '@orbit/shared/policy';
+import { CornerDownRight } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useWorkspace } from '@/features/issues/workspace-provider.tsx';
 import { cn } from '@/lib/cn.ts';
@@ -11,6 +12,7 @@ import { resolveIssueActor } from '@/lib/query/issue-actors.ts';
 import type { Issue, Label, Member, WorkflowState } from '@/lib/query/schemas.ts';
 import { usePrefetchIssueDetail } from '@/lib/query/use-issues.ts';
 import { AssigneeControl, PriorityControl, StatusControl } from './card-controls.tsx';
+import { CardSubIssues } from './card-sub-issues.tsx';
 import { IssueActionsMenu } from './issue-actions.tsx';
 import { IssueActorDisplay } from './issue-actor.tsx';
 import { IssueLink } from './issue-link.tsx';
@@ -26,7 +28,10 @@ export interface IssueCardProps {
   readonly creator?: Member | undefined;
   readonly project?: { readonly name: string; readonly color: string } | undefined;
   readonly cycle?: { readonly name: string } | undefined;
-  readonly subIssueCount?: number;
+  readonly parent?: Issue | undefined;
+  readonly subIssues?: readonly Issue[];
+  readonly subIssuesCollapsed?: boolean;
+  readonly onToggleSubIssues?: (issueId: string) => void;
   readonly dragging?: boolean;
   readonly properties?: readonly DisplayProperty[];
   readonly className?: string;
@@ -52,7 +57,10 @@ export function IssueCard({
   creator,
   project,
   cycle,
-  subIssueCount = 0,
+  parent,
+  subIssues = [],
+  subIssuesCollapsed = false,
+  onToggleSubIssues,
   dragging = false,
   properties = DEFAULT_DISPLAY_PROPERTIES,
   className,
@@ -113,6 +121,8 @@ export function IssueCard({
         </span>
       </div>
 
+      <CardParentLink issue={issue} parent={parent} properties={properties} onOpen={onOpen} />
+
       {restricted ? (
         <span className="line-clamp-3 text-dense text-text leading-snug">{issue.title}</span>
       ) : (
@@ -133,7 +143,6 @@ export function IssueCard({
           creator={creator}
           project={project}
           cycle={cycle}
-          subIssueCount={subIssueCount}
           properties={properties}
         />
         <ReviewerAvatars reviewers={reviewers} size="sm" />
@@ -145,7 +154,47 @@ export function IssueCard({
           />
         ) : null}
       </div>
+
+      {shows('subIssues') ? (
+        <CardSubIssues
+          parent={issue}
+          subIssues={subIssues}
+          collapsed={subIssuesCollapsed}
+          readOnly={dragging || restricted}
+          onToggle={onToggleSubIssues}
+          onOpen={onOpen}
+        />
+      ) : null}
     </article>
+  );
+}
+
+function CardParentLink({
+  issue,
+  parent,
+  properties,
+  onOpen,
+}: {
+  readonly issue: Issue;
+  readonly parent: Issue | undefined;
+  readonly properties: readonly DisplayProperty[];
+  readonly onOpen: ((issueId: string) => void) | undefined;
+}) {
+  if (!properties.includes('subIssues') || parent === undefined || parent.canOpen === false) {
+    return null;
+  }
+  return (
+    <IssueLink
+      identifier={parent.identifier}
+      label={`Parent issue ${parent.identifier}: ${parent.title}`}
+      onPlainClick={onOpen === undefined ? undefined : () => onOpen(parent.id)}
+      draggable={false}
+      testId={`card-parent-${issue.identifier}`}
+      className="relative z-10 -mb-1 flex max-w-full items-center gap-1 self-start text-2xs text-faint hover:text-text"
+    >
+      <CornerDownRight className="size-3 shrink-0" aria-hidden="true" />
+      <span className="truncate">{parent.title}</span>
+    </IssueLink>
   );
 }
 
@@ -193,19 +242,13 @@ interface CardMetaProps {
   readonly creator: Member | undefined;
   readonly project: { readonly name: string; readonly color: string } | undefined;
   readonly cycle: { readonly name: string } | undefined;
-  readonly subIssueCount: number;
   readonly properties: readonly DisplayProperty[];
 }
 
-function CardMeta({ issue, creator, project, cycle, subIssueCount, properties }: CardMetaProps) {
+function CardMeta({ issue, creator, project, cycle, properties }: CardMetaProps) {
   const shows = (property: DisplayProperty) => properties.includes(property);
   return (
     <>
-      {shows('subIssues') && subIssueCount > 0 ? (
-        <span data-numeric className="shrink-0 text-2xs text-faint" title="Sub-issues">
-          {subIssueCount}
-        </span>
-      ) : null}
       {shows('project') && project !== undefined ? (
         <MetaChip label={project.name} color={project.color} title="Project" />
       ) : null}

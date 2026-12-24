@@ -186,7 +186,9 @@ function fullCard(properties: readonly DisplayProperty[]) {
       creator={creator}
       project={project}
       cycle={cycle}
-      subIssueCount={2}
+      subIssues={[
+        issue({ id: 'child_1', identifier: 'ENG-5', title: 'Child', parentId: 'issue_1' }),
+      ]}
       properties={properties}
     />
   );
@@ -240,7 +242,7 @@ describe('IssueCard display properties', () => {
     expect(screen.getByText('ENG-4')).toBeInTheDocument();
     expect(screen.getByText('5')).toBeInTheDocument();
     expect(screen.getByText('Bug')).toBeInTheDocument();
-    expect(screen.getByTitle('Sub-issues')).toHaveTextContent('2');
+    expect(screen.getByTestId('card-sub-issues-ENG-4')).toHaveTextContent('0/1');
     expect(screen.getByText('Website')).toBeInTheDocument();
     expect(screen.getByText('Cycle 7')).toBeInTheDocument();
     expect(screen.getByTitle('On a milestone')).toBeInTheDocument();
@@ -261,7 +263,7 @@ describe('IssueCard display properties', () => {
     expect(screen.queryByLabelText('In progress')).toBeNull();
     expect(screen.queryByText('ENG-4')).toBeNull();
     expect(screen.queryByText('Bug')).toBeNull();
-    expect(screen.queryByTitle('Sub-issues')).toBeNull();
+    expect(screen.queryByTestId('card-sub-issues-ENG-4')).toBeNull();
     expect(screen.queryByTitle('Project')).toBeNull();
     expect(screen.queryByTitle('Cycle')).toBeNull();
     expect(screen.queryByTitle('On a milestone')).toBeNull();

@@ -14,7 +14,7 @@ function completedCutoff(days: number | null, now: number): number | null {
   return days === null ? null : now - days * DAY_MS;
 }
 
-function isCompleted(issue: Issue, states: ReadonlyMap<string, WorkflowState>): boolean {
+export function isCompleted(issue: Issue, states: ReadonlyMap<string, WorkflowState>): boolean {
   const category = states.get(issue.stateId)?.category;
   return category === 'completed' || category === 'canceled';
 }

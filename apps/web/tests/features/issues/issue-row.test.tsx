@@ -6,6 +6,7 @@ import type { Issue, Member, WorkflowState } from '@/lib/query/schemas.ts';
 import { fireEvent, render, screen } from '@/test/render.tsx';
 import { buildRows } from '../../../src/features/issues/issue-list.tsx';
 import { IssueRow } from '../../../src/features/issues/issue-row.tsx';
+import { subIssueTree } from '../../../src/features/issues/issue-tree.ts';
 
 function issue(overrides: Partial<Issue> = {}): Issue {
   return {
@@ -340,5 +341,60 @@ describe('buildRows', () => {
       'Aditi Rao',
       'No assignee',
     ]);
+  });
+
+  describe('with sub-issues nested', () => {
+    const parent = issue({ id: 'p', identifier: 'ENG-1' });
+    const closedChild = issue({
+      id: 'c1',
+      identifier: 'ENG-2',
+      parentId: 'p',
+      stateId: 'state_done',
+    });
+    const openChild = issue({ id: 'c2', identifier: 'ENG-3', parentId: 'p' });
+    const grandchild = issue({ id: 'g', identifier: 'ENG-4', parentId: 'c2' });
+
+    function nestedRows(
+      listed: Issue[],
+      fetched: ReadonlyMap<string, readonly Issue[]> = new Map(),
+      collapsed: ReadonlySet<string> = new Set(),
+    ) {
+      return buildRows(
+        groupIssues(listed, 'state', groupContext, { showEmptyGroups: false, ordering: 'manual' }),
+        stateById,
+        { tree: subIssueTree(listed, fetched, stateById), collapsed },
+      ).map((row) => {
+        if (row.kind === 'header') return `${row.group.title} ${row.count}`;
+        return row.kind === 'issue' ? `${row.depth} ${row.issue.identifier}` : row.title;
+      });
+    }
+
+    it('moves sub-issues out of their own group and under the parent, open ones first', () => {
+      expect(nestedRows([parent, closedChild, openChild, grandchild])).toEqual([
+        'Todo 1',
+        '0 ENG-1',
+        '1 ENG-3',
+        '2 ENG-4',
+        '1 ENG-2',
+      ]);
+    });
+
+    it('includes sub-issues the list itself does not hold', () => {
+      expect(nestedRows([parent], new Map([['p', [closedChild]]]))).toEqual([
+        'Todo 1',
+        '0 ENG-1',
+        '1 ENG-2',
+      ]);
+    });
+
+    it('hides the whole branch when the parent is collapsed', () => {
+      expect(
+        nestedRows([parent, closedChild, openChild, grandchild], new Map(), new Set(['p'])),
+      ).toEqual(['Todo 1', '0 ENG-1']);
+    });
+
+    it('keeps a sub-issue in its own group when the parent is not listed', () => {
+      expect(nestedRows([closedChild])).toEqual(['Done 1', '0 ENG-2']);
+    });
   });
 });

@@ -10,6 +10,12 @@ import {
 import { filterGroupQuerySchema, ISSUE_ORDERINGS } from '../filters/index.ts';
 import { calendarDateSchema, idSchema, titleSchema } from './common.ts';
 
+export const ISSUE_PARENT_IDS_MAX = 100;
+
+const parentIdsSchema = z
+  .union([z.array(z.string()), z.string().transform((value) => value.split(','))])
+  .pipe(z.array(idSchema).min(1).max(ISSUE_PARENT_IDS_MAX));
+
 export function booleanFlag(fallback: boolean) {
   return z
     .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
@@ -155,6 +161,7 @@ export const issueFilterSchema = z.object({
   stateCategory: z.enum(STATE_CATEGORIES).optional(),
   labelId: idSchema.optional(),
   parentId: idSchema.optional(),
+  parentIds: parentIdsSchema.optional(),
   query: z.string().max(200).optional(),
   includeArchived: booleanFlag(false),
   includeSubIssues: booleanFlag(true),

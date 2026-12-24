@@ -8,11 +8,27 @@ import { Input } from '@/components/ui/input.tsx';
 import { cn } from '@/lib/cn.ts';
 import { rowHover } from '@/lib/interaction.ts';
 import { resolveIssueActor } from '@/lib/query/issue-actors.ts';
-import type { Issue } from '@/lib/query/schemas.ts';
-import { useCreateIssue, useUpdateIssue } from '@/lib/query/use-issues.ts';
+import type { Issue, WorkflowState } from '@/lib/query/schemas.ts';
+import { type CreateIssueInput, useCreateIssue, useUpdateIssue } from '@/lib/query/use-issues.ts';
 import { IssueActorDisplay } from './issue-actor.tsx';
 import { IssuePicker } from './issue-picker.tsx';
+import { StateGlyph } from './state-glyph.tsx';
 import { useWorkspace } from './workspace-provider.tsx';
+
+export function subIssueDraft(parent: Issue, title: string): CreateIssueInput {
+  return {
+    teamId: parent.teamId,
+    title,
+    description: '',
+    priority: 0,
+    assigneeId: null,
+    projectId: parent.projectId,
+    cycleId: parent.cycleId,
+    parentId: parent.id,
+    estimate: null,
+    labelIds: [],
+  };
+}
 
 export interface SubIssuesProps {
   readonly issue: Issue;
@@ -31,26 +47,12 @@ export function SubIssues({ issue, subIssues }: SubIssuesProps) {
     event.preventDefault();
     const trimmed = title.trim();
     if (trimmed.length === 0 || create.isPending) return;
-    create.mutate(
-      {
-        teamId: issue.teamId,
-        title: trimmed,
-        description: '',
-        priority: 0,
-        assigneeId: null,
-        projectId: issue.projectId,
-        cycleId: issue.cycleId,
-        parentId: issue.id,
-        estimate: null,
-        labelIds: [],
+    create.mutate(subIssueDraft(issue, trimmed), {
+      onSuccess: () => {
+        setTitle('');
+        setAdding(false);
       },
-      {
-        onSuccess: () => {
-          setTitle('');
-          setAdding(false);
-        },
-      },
-    );
+    });
   };
 
   return (
@@ -90,6 +92,7 @@ export function SubIssues({ issue, subIssues }: SubIssuesProps) {
                 href={`/issue/${child.identifier}`}
                 className={cn('flex items-center gap-2 px-2.5 py-1.5 text-dense', rowHover)}
               >
+                <SubIssueStateGlyph state={workspace.stateById.get(child.stateId)} />
                 <span data-numeric className="text-2xs text-faint">
                   {child.identifier}
                 </span>
@@ -137,4 +140,9 @@ export function SubIssues({ issue, subIssues }: SubIssuesProps) {
       ) : null}
     </section>
   );
+}
+
+function SubIssueStateGlyph({ state }: { readonly state: WorkflowState | undefined }) {
+  if (state === undefined) return null;
+  return <StateGlyph category={state.category} color={state.color} title={state.name} />;
 }

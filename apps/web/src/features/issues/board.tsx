@@ -75,6 +75,7 @@ import {
   useIssueSummary,
   useMoveIssue,
 } from '@/lib/query/use-issues.ts';
+import { useSubIssuesByParent } from '@/lib/query/use-sub-issues.ts';
 import { createBoardSensorController } from './board-sensors.ts';
 import { GroupGlyph } from './group-glyph.tsx';
 import { issueActorLabel } from './issue-actor.tsx';
@@ -307,6 +308,8 @@ export const boardCollision: CollisionDetection = (args) => {
   return under.length > 0 ? under : rectIntersection(args);
 };
 
+const NO_SUB_ISSUES: readonly Issue[] = [];
+const NO_PARENT_IDS: readonly string[] = [];
 const INITIAL_VISIBLE = 15;
 const VISIBLE_STEP = 15;
 
@@ -316,7 +319,10 @@ interface CardLookups {
   readonly stateById: ReadonlyMap<string, WorkflowState>;
   readonly projectById: ReadonlyMap<string, Project>;
   readonly cycleById: ReadonlyMap<string, Cycle>;
-  readonly childCounts: ReadonlyMap<string, number>;
+  readonly parentById: ReadonlyMap<string, Issue>;
+  readonly subIssuesByParent: ReadonlyMap<string, readonly Issue[]>;
+  readonly collapsedSubIssues: ReadonlySet<string>;
+  readonly onToggleSubIssues: (issueId: string) => void;
 }
 
 export const REGROUPABLE_FIELDS: readonly GroupByField[] = [
@@ -904,7 +910,10 @@ function IssueCardView({
       creator={issue.creatorId === null ? undefined : lookups.memberById.get(issue.creatorId)}
       project={issue.projectId === null ? undefined : lookups.projectById.get(issue.projectId)}
       cycle={issue.cycleId === null ? undefined : lookups.cycleById.get(issue.cycleId)}
-      subIssueCount={lookups.childCounts.get(issue.id) ?? 0}
+      parent={issue.parentId === null ? undefined : lookups.parentById.get(issue.parentId)}
+      subIssues={lookups.subIssuesByParent.get(issue.id) ?? NO_SUB_ISSUES}
+      subIssuesCollapsed={lookups.collapsedSubIssues.has(issue.id)}
+      onToggleSubIssues={lookups.onToggleSubIssues}
       {...(onOpen === undefined ? {} : { onOpen })}
     />
   );
@@ -1574,23 +1583,52 @@ export function Board({
     [loadedGroups],
   );
 
-  const issues = useMemo(() => groups.flatMap((group) => [...group.issues]), [groups]);
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
   );
   const cycleById = useMemo(() => new Map(cycles.map((cycle) => [cycle.id, cycle])), [cycles]);
-  const childCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const issue of issues) {
-      if (issue.parentId === null) continue;
-      counts.set(issue.parentId, (counts.get(issue.parentId) ?? 0) + 1);
-    }
-    return counts;
-  }, [issues]);
+  const parentById = useMemo(
+    () => new Map(issuesInPlay().map((issue) => [issue.id, issue])),
+    [issuesInPlay],
+  );
+  const showsSubIssues = properties.includes('subIssues');
+  const parentIds = useMemo(
+    () => (showsSubIssues ? [...parentById.keys()] : NO_PARENT_IDS),
+    [showsSubIssues, parentById],
+  );
+  const subIssuesByParent = useSubIssuesByParent(parentIds);
+  const [collapsedSubIssues, setCollapsedSubIssues] = useState<ReadonlySet<string>>(new Set());
+  const onToggleSubIssues = useCallback((issueId: string) => {
+    setCollapsedSubIssues((current) => {
+      const next = new Set(current);
+      if (!next.delete(issueId)) next.add(issueId);
+      return next;
+    });
+  }, []);
   const lookups = useMemo<CardLookups>(
-    () => ({ labelById, memberById, stateById, projectById, cycleById, childCounts }),
-    [labelById, memberById, stateById, projectById, cycleById, childCounts],
+    () => ({
+      labelById,
+      memberById,
+      stateById,
+      projectById,
+      cycleById,
+      parentById,
+      subIssuesByParent,
+      collapsedSubIssues,
+      onToggleSubIssues,
+    }),
+    [
+      labelById,
+      memberById,
+      stateById,
+      projectById,
+      cycleById,
+      parentById,
+      subIssuesByParent,
+      collapsedSubIssues,
+      onToggleSubIssues,
+    ],
   );
 
   useBoardAutoScroll(activeId !== null);
@@ -1601,7 +1639,10 @@ export function Board({
   );
 
   const peekIssue =
-    peekId === null ? undefined : issuesInPlay().find((issue) => issue.id === peekId);
+    peekId === null
+      ? undefined
+      : (parentById.get(peekId) ??
+        [...subIssuesByParent.values()].flat().find((issue) => issue.id === peekId));
   const activeIssue = activeId === null ? undefined : dragged.current;
   const liveActiveIssue =
     activeId === null ? undefined : newestIssueFor([...loadedGroups(), ...groups], activeId);

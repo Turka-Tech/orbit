@@ -143,6 +143,9 @@ function directFilters(principal: Principal, filter: IssueFilterInput): SQL[] {
   filters.push(...agentFilters(principal, filter));
   if (filter.stateId !== undefined) filters.push(eq(schema.issue.stateId, filter.stateId));
   if (filter.parentId !== undefined) filters.push(eq(schema.issue.parentId, filter.parentId));
+  if (filter.parentIds !== undefined) {
+    filters.push(inArray(schema.issue.parentId, filter.parentIds));
+  }
   if (filter.stateCategory !== undefined) {
     filters.push(
       inArray(
@@ -172,7 +175,8 @@ function directFilters(principal: Principal, filter: IssueFilterInput): SQL[] {
   }
   filters.push(...searchFilters(filter));
   if (!filter.includeArchived) filters.push(isNull(schema.issue.archivedAt));
-  if (!filter.includeSubIssues && filter.parentId === undefined) {
+  const wantsChildren = filter.parentId !== undefined || filter.parentIds !== undefined;
+  if (!(filter.includeSubIssues || wantsChildren)) {
     filters.push(isNull(schema.issue.parentId));
   }
   return filters;

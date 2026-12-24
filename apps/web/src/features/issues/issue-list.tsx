@@ -9,40 +9,78 @@ import type { IssueGroup } from '@/features/filters/grouping.ts';
 import { HOTKEY_PRIORITY, ownsKeyboardLayer, useHotkey } from '@/lib/keyboard/index.ts';
 import type { Cycle, Issue, Label, Member, Project, WorkflowState } from '@/lib/query/schemas.ts';
 import { usePrefetchIssueDetail } from '@/lib/query/use-issues.ts';
+import { useSubIssuesByParent } from '@/lib/query/use-sub-issues.ts';
 import { BulkEditBar } from './bulk-edit-bar.tsx';
 import { GroupGlyph } from './group-glyph.tsx';
 import { DELETE_ISSUE_BINDING, useIssueDeletion } from './issue-deletion.tsx';
 import { IssuePeek } from './issue-peek.tsx';
 import { IssueRow, ROW_HEIGHT } from './issue-row.tsx';
+import { type SubIssueProgress, subIssueProgress, subIssueTree } from './issue-tree.ts';
 import { useWorkspace } from './workspace-provider.tsx';
 
 export const HEADER_HEIGHT = 32;
 
 export const SELECTION_PREFETCH_MS = 120;
 
+const NO_PARENT_IDS: readonly string[] = [];
+
+export interface IssueRowEntry {
+  readonly kind: 'issue';
+  readonly issue: Issue;
+  readonly state: WorkflowState | undefined;
+  readonly depth: number;
+  readonly progress: SubIssueProgress | null;
+  readonly expanded: boolean;
+}
+
 export type Row =
-  | { readonly kind: 'header'; readonly group: IssueGroup }
+  | { readonly kind: 'header'; readonly group: IssueGroup; readonly count: number }
   | { readonly kind: 'subheader'; readonly title: string; readonly count: number }
-  | { readonly kind: 'issue'; readonly issue: Issue; readonly state: WorkflowState | undefined };
+  | IssueRowEntry;
+
+export interface RowNesting {
+  readonly tree: ReadonlyMap<string, readonly Issue[]>;
+  readonly collapsed: ReadonlySet<string>;
+}
 
 export function buildRows(
   groups: readonly IssueGroup[],
   stateById: ReadonlyMap<string, WorkflowState>,
+  nesting?: RowNesting,
 ): Row[] {
   const rows: Row[] = [];
+  const topLevel = (issues: readonly Issue[]) =>
+    issues.filter((issue) => issue.parentId === null || !nesting?.tree.has(issue.parentId));
+  const pushIssues = (issues: readonly Issue[], depth: number) => {
+    for (const issue of issues) {
+      const subIssues = nesting?.tree.get(issue.id) ?? [];
+      const expanded = subIssues.length > 0 && !nesting?.collapsed.has(issue.id);
+      rows.push({
+        kind: 'issue',
+        issue,
+        state: stateById.get(issue.stateId),
+        depth,
+        progress: subIssueProgress(subIssues, stateById),
+        expanded,
+      });
+      if (expanded) pushIssues(subIssues, depth + 1);
+    }
+  };
+
+  const showsEmptyGroups = groups.some((group) => group.issues.length === 0);
   for (const group of groups) {
-    rows.push({ kind: 'header', group });
+    const count = topLevel(group.issues).length;
+    if (count === 0 && !showsEmptyGroups) continue;
+    rows.push({ kind: 'header', group, count });
     if (group.subGroups.length === 0) {
-      for (const issue of group.issues) {
-        rows.push({ kind: 'issue', issue, state: stateById.get(issue.stateId) });
-      }
+      pushIssues(topLevel(group.issues), 0);
       continue;
     }
     for (const sub of group.subGroups) {
-      rows.push({ kind: 'subheader', title: sub.title, count: sub.issues.length });
-      for (const issue of sub.issues) {
-        rows.push({ kind: 'issue', issue, state: stateById.get(issue.stateId) });
-      }
+      const issues = topLevel(sub.issues);
+      if (issues.length === 0 && sub.issues.length > 0) continue;
+      rows.push({ kind: 'subheader', title: sub.title, count: issues.length });
+      pushIssues(issues, 0);
     }
   }
   return rows;
@@ -83,20 +121,34 @@ export function IssueList({
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [peekId, setPeekId] = useState<string | null>(null);
 
-  const rows = useMemo(() => buildRows(groups, stateById), [groups, stateById]);
-  const issues = useMemo(() => groups.flatMap((group) => [...group.issues]), [groups]);
+  const listed = useMemo(() => groups.flatMap((group) => [...group.issues]), [groups]);
+  const nested = properties.includes('subIssues');
+  const parentIds = useMemo(
+    () => (nested ? listed.map((issue) => issue.id) : NO_PARENT_IDS),
+    [nested, listed],
+  );
+  const fetchedSubIssues = useSubIssuesByParent(parentIds);
+  const tree = useMemo(
+    () => subIssueTree(listed, fetchedSubIssues, stateById),
+    [listed, fetchedSubIssues, stateById],
+  );
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const rows = useMemo(
+    () => buildRows(groups, stateById, nested ? { tree, collapsed } : undefined),
+    [groups, stateById, nested, tree, collapsed],
+  );
+  const issues = useMemo(
+    () => [
+      ...new Map(
+        [...(nested ? [...tree.values()].flat() : []), ...listed].map((issue) => [issue.id, issue]),
+      ).values(),
+    ],
+    [nested, tree, listed],
+  );
   const issueIndexes = useMemo(
     () => rows.flatMap((row, index) => (row.kind === 'issue' ? [index] : [])),
     [rows],
   );
-  const childCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const issue of issues) {
-      if (issue.parentId === null) continue;
-      counts.set(issue.parentId, (counts.get(issue.parentId) ?? 0) + 1);
-    }
-    return counts;
-  }, [issues]);
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
@@ -162,6 +214,30 @@ export function IssueList({
     return () => clearTimeout(settle);
   }, [activeIdentifier, prefetchDetail]);
 
+  const setExpanded = useCallback((issueId: string, expanded: boolean) => {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (expanded) next.delete(issueId);
+      else next.add(issueId);
+      return next;
+    });
+  }, []);
+  const canToggle = peekId === null && activeRow?.kind === 'issue' && activeRow.progress !== null;
+  useHotkey(
+    'right',
+    () => {
+      if (activeIssue !== undefined) setExpanded(activeIssue.id, true);
+    },
+    { label: 'Expand sub-issues', section: 'Issues', scope: 'issues', enabled: canToggle },
+  );
+  useHotkey(
+    'left',
+    () => {
+      if (activeIssue !== undefined) setExpanded(activeIssue.id, false);
+    },
+    { label: 'Collapse sub-issues', section: 'Issues', scope: 'issues', enabled: canToggle },
+  );
+
   const deletion = useIssueDeletion();
   const deletionTargets = useMemo(() => {
     if (selected.length > 0) return issues.filter((issue) => selected.includes(issue.id));
@@ -195,7 +271,9 @@ export function IssueList({
   useHotkey(
     'mod+a',
     () => {
-      setSelected(issues.map((issue) => issue.id));
+      const matching = new Set(listed.map((issue) => issue.id));
+      const visible = rows.flatMap((row) => (row.kind === 'issue' ? [row.issue.id] : []));
+      setSelected([...new Set(visible.filter((id) => matching.has(id)))]);
     },
     { label: 'Select every issue', section: 'Issues', scope: 'issues' },
   );
@@ -289,12 +367,15 @@ export function IssueList({
                   memberById={memberById}
                   projectById={projectById}
                   cycleById={cycleById}
-                  childCounts={childCounts}
                   onOpen={(identifier) => {
                     const found = issues.find((entry) => entry.identifier === identifier);
                     if (found !== undefined) setPeekId(found.id);
                   }}
                   onFocus={() => setActiveIndex(item.index)}
+                  onToggleSubIssues={(id, expanded) => {
+                    setActiveIndex(item.index);
+                    setExpanded(id, expanded);
+                  }}
                   onToggleSelected={(id) =>
                     setSelected((current) =>
                       current.includes(id)
@@ -336,9 +417,9 @@ interface ListRowProps {
   readonly memberById: ReadonlyMap<string, Member>;
   readonly projectById: ReadonlyMap<string, Project>;
   readonly cycleById: ReadonlyMap<string, Cycle>;
-  readonly childCounts: ReadonlyMap<string, number>;
   readonly onOpen: (identifier: string) => void;
   readonly onFocus: () => void;
+  readonly onToggleSubIssues: (id: string, expanded: boolean) => void;
   readonly onToggleSelected: (id: string) => void;
 }
 
@@ -351,9 +432,9 @@ function ListRow({
   memberById,
   projectById,
   cycleById,
-  childCounts,
   onOpen,
   onFocus,
+  onToggleSubIssues,
   onToggleSelected,
 }: ListRowProps) {
   if (row.kind === 'subheader') {
@@ -379,7 +460,7 @@ function ListRow({
         <GroupGlyph group={row.group} />
         <h2 className="font-medium text-dense text-text">{row.group.title}</h2>
         <span data-numeric className="text-2xs text-faint">
-          {row.group.issues.length}
+          {row.count}
         </span>
       </div>
     );
@@ -405,7 +486,10 @@ function ListRow({
       creator={issue.creatorId === null ? undefined : memberById.get(issue.creatorId)}
       project={issue.projectId === null ? undefined : projectById.get(issue.projectId)}
       cycle={issue.cycleId === null ? undefined : cycleById.get(issue.cycleId)}
-      subIssueCount={childCounts.get(issue.id) ?? 0}
+      depth={row.depth}
+      progress={row.progress}
+      expanded={row.expanded}
+      onToggleSubIssues={() => onToggleSubIssues(issue.id, !row.expanded)}
       onOpen={() => onOpen(issue.identifier)}
       onFocus={onFocus}
       onToggleSelected={() => onToggleSelected(issue.id)}

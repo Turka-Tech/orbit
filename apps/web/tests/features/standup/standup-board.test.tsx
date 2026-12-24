@@ -217,6 +217,10 @@ function serve(options: { failList?: boolean; failRoster?: boolean } = {}): Serv
       );
     }
 
+    if (path === '/api/issues' && params.has('parentIds')) {
+      return Promise.resolve(json({ issues: [], nextCursor: null }));
+    }
+
     if (path === '/api/issues') {
       listUrls.push(url);
       if (options.failList === true) {

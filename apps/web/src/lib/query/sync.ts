@@ -189,6 +189,12 @@ export function belongsInList(search: string, issue: Issue): boolean {
     return expected === null || actual === expected;
   });
   if (!scoped) return false;
+  const parentIds = params.get('parentIds');
+  if (
+    parentIds !== null &&
+    (issue.parentId === null || !parentIds.split(',').includes(issue.parentId))
+  )
+    return false;
   const participantId = params.get('participantId');
   const workType = params.get('workType');
   if (workType === 'reviewing')

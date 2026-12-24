@@ -432,7 +432,7 @@ export const DISPLAY_PROPERTY_LABELS: Record<DisplayProperty, string> = {
   updated: 'Updated',
   started: 'Started',
   completed: 'Completed',
-  subIssues: 'Sub-issue count',
+  subIssues: 'Sub-issues',
 };
 
 export const COMPLETED_WINDOWS = ['all', 'month', 'week', 'none'] as const;
@@ -465,6 +465,7 @@ export const DEFAULT_DISPLAY_PROPERTIES: readonly DisplayProperty[] = [
   'project',
   'created',
   'assignee',
+  'subIssues',
 ];
 
 export function showsEmptyGroups(

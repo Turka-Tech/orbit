@@ -1059,6 +1059,8 @@ describe('Team board pending first page', () => {
           return Promise.resolve(Response.json({ scopeTotal: 1, facets: {} }));
         if (url.pathname === '/api/views') return Promise.resolve(Response.json({ views: [] }));
         if (url.pathname === '/api/issues') {
+          if (url.searchParams.has('parentIds'))
+            return Promise.resolve(Response.json({ issues: [], nextCursor: null }));
           if (url.searchParams.has('stateId'))
             return Promise.resolve(
               Response.json({
@@ -2512,5 +2514,35 @@ describe('Board horizontal scroll', () => {
     expect(after).not.toBe(before);
     expect(after.scrollLeft).toBe(480);
     rendered.unmount();
+  });
+});
+
+describe('Board sub-issues', () => {
+  it('nests children the board never loaded and links a visible child to its parent', async () => {
+    const child = issue({
+      id: 'child_1',
+      identifier: 'ENG-9',
+      title: 'Hidden child',
+      parentId: 'issue_1',
+      stateId: 'state_doing',
+    });
+    globalThis.fetch = Object.assign(
+      (url: unknown) =>
+        Promise.resolve(
+          String(url).includes('parentIds=')
+            ? Response.json({ issues: [child], nextCursor: null })
+            : new Response('{}', { status: 200 }),
+        ),
+      { preconnect: nativeFetch.preconnect },
+    );
+    renderBoard(true, [issue(), { ...second, parentId: 'issue_1' }]);
+
+    const nested = await screen.findByTestId('card-sub-issue-ENG-9');
+    expect(screen.getByTestId('issue-card-ENG-1')).toContainElement(nested);
+    expect(within(nested).getByRole('button', { name: 'Status: In Progress' })).toBeInTheDocument();
+    expect(screen.getByTestId(`card-parent-${second.identifier}`)).toHaveAttribute(
+      'href',
+      '/issue/ENG-1',
+    );
   });
 });

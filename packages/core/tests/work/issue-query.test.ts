@@ -192,6 +192,32 @@ describe('buildIssueWhere predicate parity', () => {
     }
   });
 
+  it('lists the children of several parents at once and leaves other teams out', async () => {
+    const { team } = await createTeam(workspace.admin, { name: 'Operations', key: 'OPS' });
+    const create = async (
+      title: string,
+      parentId: string | null = null,
+      teamId = workspace.teamId,
+    ) => (await createIssue(workspace.admin, { teamId, title, parentId })).issue;
+    const first = await create('First parent');
+    const second = await create('Second parent');
+    const third = await create('Third parent');
+    await create('First child', first.id);
+    await create('Second child', second.id);
+    await create('Third child', third.id);
+    await create('Hidden child', first.id, team.id);
+    const reader = await addMember(workspace, 'member', { teamIds: [workspace.teamId] });
+
+    const input = { parentIds: `${first.id},${second.id}`, includeSubIssues: false };
+    expect(await listedTitles(reader.principal, input)).toEqual(['First child', 'Second child']);
+    expect(await listedTitles(workspace.admin, input)).toEqual([
+      'First child',
+      'Hidden child',
+      'Second child',
+    ]);
+    expect(() => parsedFilter({ parentIds: '' })).toThrow();
+  });
+
   it('keeps labels, milestones, blocked relations, unset values, and nested groups aligned', async () => {
     const { label } = await createLabel(workspace.admin, {
       name: 'Urgent',

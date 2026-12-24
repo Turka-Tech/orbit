@@ -25,10 +25,12 @@ export function StatusControl({
   issue,
   state,
   disabled = false,
+  testIdPrefix = 'card',
 }: {
   readonly issue: Issue;
   readonly state: WorkflowState | undefined;
   readonly disabled?: boolean;
+  readonly testIdPrefix?: string;
 }) {
   const workspace = useWorkspace();
   const update = useUpdateIssue();
@@ -63,7 +65,7 @@ export function StatusControl({
       <button
         type="button"
         aria-label={`Status: ${state.name}`}
-        data-testid={`card-status-${issue.identifier}`}
+        data-testid={`${testIdPrefix}-status-${issue.identifier}`}
         onClick={(event) => event.stopPropagation()}
         className={cn(TRIGGER)}
       >
@@ -123,9 +125,13 @@ export function PriorityControl({
 export function AssigneeControl({
   issue,
   assignee,
+  size = 'sm',
+  testIdPrefix = 'card',
 }: {
   readonly issue: Issue;
   readonly assignee: Member | undefined;
+  readonly size?: 'xs' | 'sm';
+  readonly testIdPrefix?: string;
 }) {
   const workspace = useWorkspace();
   const update = useUpdateIssue();
@@ -160,11 +166,11 @@ export function AssigneeControl({
       <button
         type="button"
         aria-label="Change assignee"
-        data-testid={`card-assignee-${issue.identifier}`}
+        data-testid={`${testIdPrefix}-assignee-${issue.identifier}`}
         onClick={(event) => event.stopPropagation()}
         className={cn(TRIGGER, 'ml-auto')}
       >
-        <IssueActorDisplay actor={actor} size="sm" />
+        <IssueActorDisplay actor={actor} size={size} />
       </button>
     </PropertyMenu>
   );

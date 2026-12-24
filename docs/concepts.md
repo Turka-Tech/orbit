@@ -263,6 +263,21 @@ issues and sub-issues. The cross on the chip hides both again. The **Completed i
 under **Display** set one time window for both. Either way the choice is saved
 with the view.
 
+In a list, an issue with sub-issues has an arrow beside its title and a count of how
+many are closed. Its sub-issues sit indented under it, open ones first, in place of
+appearing separately in their own group. Click the arrow, or press the left and right
+arrow keys on the selected row, to fold and unfold them. A sub-issue whose parent is
+not in the list stays in its own group with a small arrow marking it. **Select every
+issue** picks only visible rows that match the current filter.
+
+On a board, a card lists its sub-issues with their status and assignee, open ones
+first. Both can be changed from the card, the plus adds another sub-issue, and
+clicking a title opens it. The header shows how many are closed and stays visible
+when the list is folded. Every sub-issue you can read is counted, including ones
+the current filter or the **Closed** switch keeps off the board. A sub-issue with
+its own card names its parent when the parent is on the board too. **Sub-issues**
+under **Display** turns this off for lists and boards.
+
 Views are the thing to reach for when you keep re-applying the same three
 filters. `Bugs in progress with no assignee` deserves to be a view.
 

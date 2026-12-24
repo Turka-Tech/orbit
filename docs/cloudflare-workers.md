@@ -194,7 +194,7 @@ the `colo` line.
 | --- | --- | --- |
 | Worker size | 64 MiB uncompressed | about 18 MiB |
 | Startup | 1 second | about 0.7 seconds, measured by a deploy |
-| CPU per request | 10 ms on Workers Free. On Workers Paid, 30 seconds default, 5 minutes with `limits.cpu_ms` | the top level sets no limit so it deploys on Workers Free, `env.production` sets 5 minutes |
+| CPU per request | 10 ms on Workers Free. On Workers Paid, 30 seconds default, 5 minutes with `limits.cpu_ms` | the top level and `env.production` set no limit, so they deploy on Workers Free |
 | CPU per cron run | 10 ms on Workers Free, 30 seconds on Workers Paid for schedules under an hour | the minute crons wait on IO |
 | Wall time per cron run | 15 minutes | the minute crons finish in seconds |
 | Wall time per request | none while the client is connected | routes keep their `maxDuration` of 5 minutes or less |
@@ -246,12 +246,14 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"
   binding names this fork's Hyperdrive configuration, so replace the ID to
   deploy elsewhere. Build it with `bun run build:workers` and deploy it with
   `bun run deploy:workers`.
-- `env.production` is Noveum's deployment: Worker `orbit`, the custom domain
-  `orbit.noveum.ai`, its Hyperdrive configuration, the `SELF` binding and the
-  four Cron Triggers.
+- `env.production` is what Workers Builds deploys from `main`: the same Worker
+  `orbit`, address, Hyperdrive configuration and Cron Triggers as the top level,
+  plus the `SELF` binding. A test keeps the two in step.
 - `env.preview` is the pull request preview Worker `orbit-pr`: no routes, no
   Cron Triggers, no `SELF` binding, its own Durable Objects and a Hyperdrive
-  configuration for the preview database. See [Preview deployments](#preview-deployments).
+  configuration for the preview database. Its address and Hyperdrive ID still
+  belong to upstream Noveum, so previews do not work on this fork until both are
+  replaced. See [Preview deployments](#preview-deployments).
 
 The vite plugin reads `CLOUDFLARE_ENV` when it builds and flattens the chosen
 environment into `dist/server/wrangler.json`, which is what Wrangler deploys.
@@ -283,7 +285,7 @@ Subsequent deployments can use `bun run deploy:workers`.
 ### Workers Builds
 
 Production and previews deploy from Git through two Workers Builds connections
-on the same repository. Both use the package scripts `build:workers:ci` and
+on the same repository. This fork needs only the `orbit` connection. Both use the package scripts `build:workers:ci` and
 `deploy:workers:ci` (`apps/web/scripts/workers-ci.ts`). They read
 `WORKERS_CI_BRANCH`, which Workers Builds sets, and choose the target:
 
@@ -320,7 +322,7 @@ Settings for the Worker **`orbit`**:
 | Root directory | `apps/web` |
 | Build command | `cd ../.. && bun install --frozen-lockfile && cd apps/web && bun run build:workers:ci` |
 | Deploy command | `bun run deploy:workers:ci` |
-| Build variables | `NODE_VERSION=24`, `BUN_VERSION=1.4.5`, `CLOUDFLARE_ENV=production`, `NEXT_PUBLIC_APP_URL=https://orbit.noveum.ai`, `ORBIT_PASSWORD_AUTH=true` |
+| Build variables | `NODE_VERSION=24`, `BUN_VERSION=1.4.5`, `CLOUDFLARE_ENV=production`, `NEXT_PUBLIC_APP_URL=https://orbit.gourav-f7e.workers.dev`, `BETTER_AUTH_URL=https://orbit.gourav-f7e.workers.dev`, `EMAIL_FROM=Orbit <orbit@turka.tech>`, `RESEND_API_KEY=build-only` |
 | Build secrets | none |
 
 The build command installs from the repository root because `bun.lock` lives
@@ -329,9 +331,10 @@ and carry on without it, so a clean checkout needs no `.env`.
 
 `next.config.ts` refuses a production build that has no usable first sign-in
 method: `ORBIT_PASSWORD_AUTH=true`, a Google pair, a GitHub pair, or Resend with
-a real `EMAIL_FROM`. Production runs with `ORBIT_PASSWORD_AUTH=true`, so that
-build variable is enough and no sign-in secret is needed at build time. Build
-variables are not runtime variables. Runtime secrets stay under the Worker's
+a real `EMAIL_FROM`. Production signs people in with emailed codes, and the build
+only checks that `RESEND_API_KEY` is present, so the placeholder `build-only` is
+enough and the real key stays out of the build. Build variables are not runtime
+variables. Runtime secrets stay under the Worker's
 Settings, Variables and Secrets.
 
 Settings for the Worker **`orbit-pr`**:

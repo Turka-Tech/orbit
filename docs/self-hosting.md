@@ -215,9 +215,9 @@ hours, and project staleness daily at 09:00 UTC.
    Otherwise run `db:release` and `db:check-drift` from a machine with database
    access before merging schema changes. The
    `build:workers:ci` and `deploy:workers:ci` scripts deploy the `production`
-   and `preview` environments in `wrangler.jsonc`, which describe the hosted
-   Orbit. Use them only after pointing those environments at your own Workers,
-   routes and Hyperdrive configurations.
+   and `preview` environments in `wrangler.jsonc`, which name specific
+   deployments. Use them only after pointing those environments at your own
+   Workers, addresses and Hyperdrive configurations.
 
 The top-level configuration sets no CPU limit, so it deploys on Workers Free,
 which allows 10 ms per request. Workers Paid allows 30 seconds by default.

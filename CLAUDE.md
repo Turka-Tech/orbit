@@ -10,7 +10,7 @@ Free, realtime, keyboard-first task manager. The UX polish of the best paid task
 
 - Push only to `Turka-Tech/orbit`. Never push to or open pull requests or issues against `Noveum/orbit`.
 - `gh` can default to the parent repository in a fork, so pass `--repo Turka-Tech/orbit` explicitly.
-- `orbit.noveum.ai` and the Cloudflare Workers named below belong to upstream, not to our deployment.
+- `orbit.noveum.ai` and the preview Worker `orbit-pr` belong to upstream, not to our deployment.
 
 ## Hard rules
 
@@ -168,10 +168,10 @@ vinext, with the entry in `apps/web/worker`. There `/api/ws` is served by the
 `RealtimeHubObject` Durable Object, Redis is not used, scheduled jobs are Cron
 Triggers, and each request gets its own Postgres pool through Hyperdrive. The
 hosted deployment is `env.production` in `apps/web/wrangler.jsonc` (Worker
-`orbit` at orbit.noveum.ai) and every pull request gets a Worker Preview on
-`env.preview` (Worker `orbit-pr`). Workers Builds runs `bun run build:workers:ci`
-and `bun run deploy:workers:ci`, which pick the environment from the branch. See
-`docs/cloudflare-workers.md`.
+`orbit` at orbit.gourav-f7e.workers.dev). `env.preview` (Worker `orbit-pr`) still
+describes upstream's pull request previews, which this fork does not run.
+Workers Builds runs `bun run build:workers:ci` and `bun run deploy:workers:ci`,
+which pick the environment from the branch. See `docs/cloudflare-workers.md`.
 
 The Docker Compose template in `deploy/docker` packages standalone Node
 (`bun run build`) with Postgres, Redis and MinIO, a Node realtime host, an HTTP

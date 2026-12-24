@@ -195,6 +195,16 @@ describe('assertBuiltFor', () => {
   });
 });
 
+interface WorkerLayer {
+  readonly name: string;
+  readonly workers_dev: boolean;
+  readonly hyperdrive: readonly { readonly id: string }[];
+  readonly triggers: { readonly crons: readonly string[] };
+  readonly migrations: readonly unknown[];
+  readonly routes?: readonly unknown[];
+  readonly limits?: unknown;
+}
+
 describe('the checked-in Workers configuration', () => {
   it('gives each environment its own Worker and database', async () => {
     const source = JSON.parse(
@@ -218,5 +228,19 @@ describe('the checked-in Workers configuration', () => {
     expect(preview?.triggers.crons).toEqual([]);
     expect(preview?.services ?? []).toEqual([]);
     expect(production?.services?.map((service) => service.service)).toEqual(['orbit']);
+  });
+
+  it('deploys main to the same Worker, database and address as the top level', async () => {
+    const source = JSON.parse(
+      await readFile(new URL('../../wrangler.jsonc', import.meta.url), 'utf8'),
+    ) as WorkerLayer & { readonly env: Record<string, WorkerLayer> };
+    const production = source.env['production'];
+    expect(production?.name).toBe(source.name);
+    expect(production?.hyperdrive).toEqual(source.hyperdrive);
+    expect(production?.triggers).toEqual(source.triggers);
+    expect(production?.migrations).toEqual(source.migrations);
+    expect(production?.workers_dev).toBe(true);
+    expect(production?.routes ?? []).toEqual([]);
+    expect(production?.limits).toBeUndefined();
   });
 });

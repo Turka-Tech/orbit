@@ -42,10 +42,8 @@
   "env": {
     "production": {
       "name": "orbit",
-      "limits": { "cpu_ms": 300000 },
-      "workers_dev": false,
+      "workers_dev": true,
       "preview_urls": false,
-      "routes": [{ "pattern": "orbit.noveum.ai", "custom_domain": true }],
       "vars": { "NODE_ENV": "production" },
       "durable_objects": {
         "bindings": [
@@ -58,7 +56,7 @@
         { "tag": "v1", "new_sqlite_classes": ["RealtimeHubObject", "AuthRateLimiterObject"] },
         { "tag": "v2", "new_sqlite_classes": ["DeferredWorkObject"] }
       ],
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "3978dafc899e4f6d8d5db6a914b24b2b" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "27690a22d9e349e3960be6f60105cc5e" }],
       "services": [{ "binding": "SELF", "service": "orbit" }],
       "triggers": {
         "crons": ["* * * * *", "0 * * * *", "0 */6 * * *", "0 9 * * *"]

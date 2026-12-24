@@ -16,7 +16,7 @@ export interface WorkerBindings {
 }
 
 const SINGLETON = 'global';
-const NEAR_THE_DATABASE = 'apac-ne';
+const NEAR_THE_DATABASE = 'apac';
 
 export function bindings(): WorkerBindings {
   return env as unknown as WorkerBindings;

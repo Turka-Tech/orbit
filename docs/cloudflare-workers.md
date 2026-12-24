@@ -46,11 +46,11 @@ The differences are in what surrounds the hub:
 - Presence and the issue team boundary cache live in memory only. While either
   holds entries the object keeps a timer pending so it is not evicted, then
   lets itself hibernate once they expire.
-- The object is created with the `apac-ne` location hint so it sits near the
-  database. A hint is a preference, not a placement: of the objects created
-  from a Worker placed in Tokyo, about four in five landed in Tokyo (3 ms from
-  the Worker) and the rest in Osaka (10 ms), with or without a hint. An object
-  never moves once created. Change `NEAR_THE_DATABASE` in
+- The object is created with the `apac` location hint so it sits near a
+  database in Mumbai. A hint is a preference, not a placement: of the objects
+  created with `apac-ne` from a Worker placed in Tokyo, about four in five
+  landed in Tokyo (3 ms from the Worker) and the rest in Osaka (10 ms), with or
+  without a hint. An object never moves once created. Change `NEAR_THE_DATABASE` in
   `apps/web/worker/bindings.ts` if your database is elsewhere.
 
 One object carries every workspace. That is the right size for a deployment
@@ -194,14 +194,14 @@ the `colo` line.
 | --- | --- | --- |
 | Worker size | 64 MiB uncompressed | about 18 MiB |
 | Startup | 1 second | about 0.7 seconds, measured by a deploy |
-| CPU per request | 30 seconds default, 5 minutes with `limits.cpu_ms` | set to 5 minutes |
-| CPU per cron run | 30 seconds for schedules under an hour | the minute crons wait on IO |
+| CPU per request | 10 ms on Workers Free. On Workers Paid, 30 seconds default, 5 minutes with `limits.cpu_ms` | the top level sets no limit so it deploys on Workers Free, `env.production` sets 5 minutes |
+| CPU per cron run | 10 ms on Workers Free, 30 seconds on Workers Paid for schedules under an hour | the minute crons wait on IO |
 | Wall time per cron run | 15 minutes | the minute crons finish in seconds |
 | Wall time per request | none while the client is connected | routes keep their `maxDuration` of 5 minutes or less |
 | Memory | 128 MB per isolate | argon2id takes 64 MB while it runs |
 
 Every route that set `maxDuration` waits on Postgres, GitHub, Slack or Resend
-rather than on CPU, so none of them is near the CPU limit.
+rather than on CPU, so none of them is near the Workers Paid CPU limit.
 
 ## Local run
 
@@ -240,8 +240,12 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"
 
 `apps/web/wrangler.jsonc` has three layers:
 
-- The top level is a generic configuration for anyone self-hosting. Build it
-  with `bun run build:workers` and deploy it with `bun run deploy:workers`.
+- The top level is this fork's deployment: Worker `orbit` on its `workers.dev`
+  address, placed in Mumbai (`aws:ap-south-1`), on Workers Free. If requests
+  fail with error 1102, upgrade to Workers Paid and redeploy. Its `HYPERDRIVE`
+  binding names this fork's Hyperdrive configuration, so replace the ID to
+  deploy elsewhere. Build it with `bun run build:workers` and deploy it with
+  `bun run deploy:workers`.
 - `env.production` is Noveum's deployment: Worker `orbit`, the custom domain
   `orbit.noveum.ai`, its Hyperdrive configuration, the `SELF` binding and the
   four Cron Triggers.

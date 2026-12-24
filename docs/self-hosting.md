@@ -186,10 +186,11 @@ and sprint rollover every minute, pruning hourly, analytics snapshots every six
 hours, and project staleness daily at 09:00 UTC.
 
 1. Create a Hyperdrive configuration for the database with caching disabled,
-   and add the `HYPERDRIVE` binding to `apps/web/wrangler.jsonc`.
+   and put its ID in the top-level `HYPERDRIVE` binding in
+   `apps/web/wrangler.jsonc`.
 2. Place the Worker near the database. `placement.region` in
-   `apps/web/wrangler.jsonc` is checked in as `aws:ap-northeast-1`, and the
-   Durable Objects use the `apac-ne` location hint set by `NEAR_THE_DATABASE`
+   `apps/web/wrangler.jsonc` is checked in as `aws:ap-south-1`, and the
+   Durable Objects use the `apac` location hint set by `NEAR_THE_DATABASE`
    in `apps/web/worker/bindings.ts`. Change both if your database is elsewhere.
 3. Build and deploy from `apps/web` with Node 24. The first deploy has to carry
    the required secrets, because the Worker reads them at startup. Keep the
@@ -218,8 +219,9 @@ hours, and project staleness daily at 09:00 UTC.
    Orbit. Use them only after pointing those environments at your own Workers,
    routes and Hyperdrive configurations.
 
-The CPU limit per request is set to 5 minutes. A request has no wall-time
-limit while the client is connected, and a cron run may take up to 15 minutes.
+The top-level configuration sets no CPU limit, so it deploys on Workers Free,
+which allows 10 ms per request. Workers Paid allows 30 seconds by default.
+A request has no wall-time limit while the client is connected, and a cron run may take up to 15 minutes.
 Work through [Before pointing a domain at it](cloudflare-workers.md#before-pointing-a-domain-at-it)
 before moving real traffic.
 

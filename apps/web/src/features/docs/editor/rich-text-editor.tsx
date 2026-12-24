@@ -2,7 +2,7 @@
 
 import type { Editor, JSONContent } from '@tiptap/core';
 import { DOMParser as ProseMirrorDOMParser } from '@tiptap/pm/model';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { Bold, Code, Italic, Link2, MessageSquarePlus, Strikethrough } from 'lucide-react';
 import type { Ref } from 'react';
 import {
@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Tooltip, TooltipProvider } from '@/components/ui/tooltip.tsx';
 import { cn } from '@/lib/cn.ts';
 import type { Member } from '@/lib/query/schemas.ts';
 import { docProseClassName } from '../doc-body.tsx';
@@ -27,6 +28,7 @@ import { editorHtmlFrom, markdownPasteHtml } from './editor-content.ts';
 import { EditorToolbar } from './editor-toolbar.tsx';
 import { editorExtensions, type MenuKey, type MenuKeyHandlerRef } from './extensions.ts';
 import { docToMarkdown } from './markdown.ts';
+import { EDITOR_SHORTCUTS } from './shortcuts.ts';
 import { editorSurfaceClassName } from './styles.ts';
 import { TableControls } from './table-controls.tsx';
 
@@ -422,10 +424,16 @@ export function RichTextEditor({
       submit();
       return;
     }
-    if (key === 's' && onForceSave !== undefined) {
+    if (key === 's' && !event.shiftKey && onForceSave !== undefined) {
       event.preventDefault();
       event.stopPropagation();
       onForceSave();
+      return;
+    }
+    if (key === 'k' && !event.shiftKey && !event.altKey && bubble !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      setLink(String(editor.getAttributes('link')['href'] ?? 'https://'));
     }
   };
 
@@ -645,6 +653,62 @@ interface SelectionBubbleProps {
   readonly onComment?: (range: EditorSelectionRange) => void;
 }
 
+interface LinkFieldProps {
+  readonly value: string;
+  readonly testId: string;
+  readonly onChange: (value: string) => void;
+  readonly onApply: () => void;
+  readonly onCancel: () => void;
+}
+
+function LinkField({ value, testId, onChange, onApply, onCancel }: LinkFieldProps) {
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cancel = useRef(onCancel);
+  cancel.current = onCancel;
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+
+    const claimEscapeBeforeDialogs = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      if (!(event.target instanceof Node && fieldRef.current?.contains(event.target))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel.current();
+    };
+    window.addEventListener('keydown', claimEscapeBeforeDialogs, true);
+    return () => window.removeEventListener('keydown', claimEscapeBeforeDialogs, true);
+  }, []);
+
+  return (
+    <div ref={fieldRef} className="flex items-center gap-1">
+      <input
+        ref={inputRef}
+        value={value}
+        aria-label="Link URL"
+        data-testid={testId}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onApply();
+        }}
+        className="h-7 w-44 rounded-sm border border-border bg-surface-2 px-2 text-2xs text-text outline-none focus-visible:border-accent"
+      />
+      <button
+        type="button"
+        onClick={onApply}
+        className="rounded-sm px-2 py-1 text-2xs text-accent transition-colors duration-[var(--duration-fast)] hover:bg-surface-2"
+      >
+        Apply
+      </button>
+    </div>
+  );
+}
+
 function SelectionBubble({
   editor,
   anchor,
@@ -655,6 +719,16 @@ function SelectionBubble({
 }: SelectionBubbleProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<MenuSize>({ width: 0, height: 0 });
+  const active = useEditorState({
+    editor,
+    selector: ({ editor: instance }) => ({
+      bold: instance.isActive('bold'),
+      italic: instance.isActive('italic'),
+      strike: instance.isActive('strike'),
+      code: instance.isActive('code'),
+      link: instance.isActive('link'),
+    }),
+  });
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -669,89 +743,86 @@ function SelectionBubble({
 
   const placement = bubblePosition(anchor, size);
 
+  const applyLink = () => {
+    const href = link?.trim() ?? '';
+    onLinkChange(null);
+    if (href.length === 0) return;
+    editor.chain().focus().setLink({ href }).run();
+  };
+
   return (
-    <div
-      ref={ref}
-      data-testid={`${testId}-bubble`}
-      style={{ left: `${placement.left}px`, top: `${placement.top}px` }}
-      className="absolute z-30 flex items-center gap-0.5 rounded-lg border border-border bg-surface p-1 shadow-pop"
-    >
-      <BubbleButton
-        label="Bold"
-        active={editor.isActive('bold')}
-        icon={Bold}
-        onPress={() => editor.chain().focus().toggleBold().run()}
-      />
-      <BubbleButton
-        label="Italic"
-        active={editor.isActive('italic')}
-        icon={Italic}
-        onPress={() => editor.chain().focus().toggleItalic().run()}
-      />
-      <BubbleButton
-        label="Strikethrough"
-        active={editor.isActive('strike')}
-        icon={Strikethrough}
-        onPress={() => editor.chain().focus().toggleStrike().run()}
-      />
-      <BubbleButton
-        label="Inline code"
-        active={editor.isActive('code')}
-        icon={Code}
-        onPress={() => editor.chain().focus().toggleCode().run()}
-      />
-      <BubbleButton
-        label={editor.isActive('link') ? 'Remove link' : 'Link'}
-        active={editor.isActive('link') || link !== null}
-        icon={Link2}
-        onPress={() => {
-          if (editor.isActive('link')) {
-            editor.chain().focus().unsetLink().run();
-            return;
-          }
-          onLinkChange('https://');
-        }}
-      />
-      {onComment === undefined ? null : (
+    <TooltipProvider>
+      <div
+        ref={ref}
+        data-testid={`${testId}-bubble`}
+        style={{ left: `${placement.left}px`, top: `${placement.top}px` }}
+        className="absolute z-30 flex items-center gap-0.5 rounded-lg border border-border bg-surface p-1 shadow-pop"
+      >
         <BubbleButton
-          label="Comment"
-          active={false}
-          icon={MessageSquarePlus}
-          onPress={() =>
-            onComment({ from: editor.state.selection.from, to: editor.state.selection.to })
-          }
+          label="Bold"
+          shortcut={EDITOR_SHORTCUTS.bold}
+          active={active.bold}
+          icon={Bold}
+          onPress={() => editor.chain().focus().toggleBold().run()}
         />
-      )}
-      {link === null ? null : (
-        <form
-          className="flex items-center gap-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const href = link.trim();
-            onLinkChange(null);
-            if (href.length === 0) return;
-            editor.chain().focus().setLink({ href }).run();
+        <BubbleButton
+          label="Italic"
+          shortcut={EDITOR_SHORTCUTS.italic}
+          active={active.italic}
+          icon={Italic}
+          onPress={() => editor.chain().focus().toggleItalic().run()}
+        />
+        <BubbleButton
+          label="Strikethrough"
+          shortcut={EDITOR_SHORTCUTS.strike}
+          active={active.strike}
+          icon={Strikethrough}
+          onPress={() => editor.chain().focus().toggleStrike().run()}
+        />
+        <BubbleButton
+          label="Inline code"
+          shortcut={EDITOR_SHORTCUTS.code}
+          active={active.code}
+          icon={Code}
+          onPress={() => editor.chain().focus().toggleCode().run()}
+        />
+        <BubbleButton
+          label={active.link ? 'Remove link' : 'Link'}
+          {...(active.link ? {} : { shortcut: EDITOR_SHORTCUTS.link })}
+          active={active.link || link !== null}
+          icon={Link2}
+          onPress={() => {
+            if (active.link) {
+              editor.chain().focus().unsetLink().run();
+              return;
+            }
+            onLinkChange('https://');
           }}
-        >
-          <input
-            value={link}
-            aria-label="Link URL"
-            data-testid={`${testId}-link-input`}
-            onChange={(event) => onLinkChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') onLinkChange(null);
-            }}
-            className="h-7 w-44 rounded-sm border border-border bg-surface-2 px-2 text-2xs text-text outline-none focus-visible:border-accent"
+        />
+        {onComment === undefined ? null : (
+          <BubbleButton
+            label="Comment"
+            active={false}
+            icon={MessageSquarePlus}
+            onPress={() =>
+              onComment({ from: editor.state.selection.from, to: editor.state.selection.to })
+            }
           />
-          <button
-            type="submit"
-            className="rounded-sm px-2 py-1 text-2xs text-accent transition-colors duration-[var(--duration-fast)] hover:bg-surface-2"
-          >
-            Apply
-          </button>
-        </form>
-      )}
-    </div>
+        )}
+        {link === null ? null : (
+          <LinkField
+            value={link}
+            testId={`${testId}-link-input`}
+            onChange={onLinkChange}
+            onApply={applyLink}
+            onCancel={() => {
+              onLinkChange(null);
+              editor.commands.focus();
+            }}
+          />
+        )}
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -759,26 +830,30 @@ function BubbleButton({
   label,
   icon: Icon,
   active,
+  shortcut,
   onPress,
 }: {
   readonly label: string;
   readonly icon: typeof Bold;
   readonly active: boolean;
+  readonly shortcut?: readonly string[];
   readonly onPress: () => void;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={active}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onPress}
-      className={cn(
-        'flex size-7 items-center justify-center rounded-sm transition-colors duration-[var(--duration-fast)]',
-        active ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-2 hover:text-text',
-      )}
-    >
-      <Icon className="size-3.5" aria-hidden="true" />
-    </button>
+    <Tooltip label={label} side="top" {...(shortcut === undefined ? {} : { shortcut })}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onPress}
+        className={cn(
+          'flex size-7 items-center justify-center rounded-sm transition-colors duration-[var(--duration-fast)]',
+          active ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-2 hover:text-text',
+        )}
+      >
+        <Icon className="size-3.5" aria-hidden="true" />
+      </button>
+    </Tooltip>
   );
 }

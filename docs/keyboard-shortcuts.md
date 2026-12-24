@@ -94,6 +94,31 @@ Selecting several issues and then pressing <kbd>s</kbd>, <kbd>p</kbd>,
 Each opens a menu you then drive with the keyboard, so `a` then a few letters of
 a name then <kbd>Enter</kbd> reassigns an issue without touching the mouse.
 
+## Writing
+
+These work in issue descriptions, comments, project updates and the rich text
+doc editor. Select text to format it, or press the keys first and then type.
+
+| Keys | Does |
+| --- | --- |
+| <kbd>Cmd</kbd> <kbd>B</kbd> | Bold |
+| <kbd>Cmd</kbd> <kbd>I</kbd> | Italic |
+| <kbd>Cmd</kbd> <kbd>U</kbd> | Underline |
+| <kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>S</kbd> | Strikethrough |
+| <kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>H</kbd> | Highlight |
+| <kbd>Cmd</kbd> <kbd>E</kbd> | Inline code |
+| <kbd>Cmd</kbd> <kbd>K</kbd> | Link the selected text, or edit its link |
+| <kbd>Cmd</kbd> <kbd>Alt</kbd> <kbd>1</kbd> to <kbd>6</kbd> | Heading |
+| <kbd>Cmd</kbd> <kbd>Alt</kbd> <kbd>0</kbd> | Plain text |
+| <kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>7</kbd> | Numbered list |
+| <kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>8</kbd> | Bulleted list |
+| <kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>9</kbd> | Task list |
+| <kbd>Cmd</kbd> <kbd>Shift</kbd> <kbd>B</kbd> | Quote |
+| <kbd>Cmd</kbd> <kbd>Alt</kbd> <kbd>C</kbd> | Code block |
+
+These belong to the editor rather than the shortcut registry, so <kbd>?</kbd>
+does not list them. The formatting buttons show theirs on hover.
+
 ## Filters and views
 
 | Keys | Does |

@@ -43,6 +43,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipProvider } from '@/components/ui/tooltip.tsx';
 import { cn } from '@/lib/cn.ts';
 import { CALLOUT_LABEL, type CalloutTone } from './markdown.ts';
+import { EDITOR_SHORTCUTS } from './shortcuts.ts';
 
 type BlockKind = 'paragraph' | 'h1' | 'h2' | 'h3' | 'other';
 
@@ -208,20 +209,21 @@ export function EditorToolbar({
 
         <ToolbarButton
           label="Bold"
-          shortcut={['mod', 'b']}
+          shortcut={EDITOR_SHORTCUTS.bold}
           icon={Bold}
           active={state.bold}
           onPress={() => editor.chain().focus().toggleBold().run()}
         />
         <ToolbarButton
           label="Italic"
-          shortcut={['mod', 'i']}
+          shortcut={EDITOR_SHORTCUTS.italic}
           icon={Italic}
           active={state.italic}
           onPress={() => editor.chain().focus().toggleItalic().run()}
         />
         <ToolbarButton
           label="Strikethrough"
+          shortcut={EDITOR_SHORTCUTS.strike}
           icon={Strikethrough}
           active={state.strike}
           onPress={() => editor.chain().focus().toggleStrike().run()}
@@ -229,7 +231,7 @@ export function EditorToolbar({
         {compact ? null : (
           <ToolbarButton
             label="Underline"
-            shortcut={['mod', 'u']}
+            shortcut={EDITOR_SHORTCUTS.underline}
             icon={UnderlineIcon}
             active={state.underline}
             onPress={() => editor.chain().focus().toggleUnderline().run()}
@@ -238,6 +240,7 @@ export function EditorToolbar({
         {compact ? null : (
           <ToolbarButton
             label="Highlight"
+            shortcut={EDITOR_SHORTCUTS.highlight}
             icon={Highlighter}
             active={state.highlight}
             onPress={() => editor.chain().focus().toggleHighlight().run()}
@@ -245,6 +248,7 @@ export function EditorToolbar({
         )}
         <ToolbarButton
           label="Inline code"
+          shortcut={EDITOR_SHORTCUTS.code}
           icon={Code}
           active={state.code}
           onPress={() => editor.chain().focus().toggleCode().run()}
@@ -254,12 +258,14 @@ export function EditorToolbar({
 
         <ToolbarButton
           label="Bulleted list"
+          shortcut={EDITOR_SHORTCUTS.bulletList}
           icon={List}
           active={state.bulletList}
           onPress={() => editor.chain().focus().toggleBulletList().run()}
         />
         <ToolbarButton
           label="Numbered list"
+          shortcut={EDITOR_SHORTCUTS.orderedList}
           icon={ListOrdered}
           active={state.orderedList}
           onPress={() => editor.chain().focus().toggleOrderedList().run()}
@@ -267,6 +273,7 @@ export function EditorToolbar({
         {compact ? null : (
           <ToolbarButton
             label="Task list"
+            shortcut={EDITOR_SHORTCUTS.taskList}
             icon={ListChecks}
             active={state.taskList}
             onPress={() => editor.chain().focus().toggleTaskList().run()}
@@ -277,12 +284,14 @@ export function EditorToolbar({
 
         <ToolbarButton
           label="Quote"
+          shortcut={EDITOR_SHORTCUTS.blockquote}
           icon={Quote}
           active={state.blockquote}
           onPress={() => editor.chain().focus().toggleBlockquote().run()}
         />
         <ToolbarButton
           label="Code block"
+          shortcut={EDITOR_SHORTCUTS.codeBlock}
           icon={Code2}
           active={state.codeBlock}
           onPress={() => editor.chain().focus().toggleCodeBlock().run()}
@@ -435,7 +444,7 @@ function LinkControl({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip label={active ? 'Edit link' : 'Link'} shortcut={['mod', 'k']} side="bottom">
+      <Tooltip label={active ? 'Edit link' : 'Link'} shortcut={EDITOR_SHORTCUTS.link} side="bottom">
         <PopoverTrigger asChild>
           <button
             type="button"

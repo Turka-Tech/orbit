@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import type { Editor } from '@tiptap/core';
 import { useState } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
 import type { Member } from '@/lib/query/schemas.ts';
 import {
   type BubbleAnchor,
@@ -352,6 +353,155 @@ describe('keyboard saving', () => {
     editor.commands.setTextSelection('First line'.length + 1);
     fireEvent.keyDown(editor.view.dom, { key: 'Enter', shiftKey: true });
     expect(editor.getJSON().content?.[0]?.content?.at(-1)?.type).toBe('hardBreak');
+  });
+});
+
+describe('formatting shortcuts', () => {
+  const shortcuts = [
+    { name: 'bold', init: { key: 'b', keyCode: 66 }, markdown: '**format** me' },
+    { name: 'italic', init: { key: 'i', keyCode: 73 }, markdown: '_format_ me' },
+    { name: 'underline', init: { key: 'u', keyCode: 85 }, markdown: '<u>format</u> me' },
+    {
+      name: 'strikethrough',
+      init: { key: 's', keyCode: 83, shiftKey: true },
+      markdown: '~~format~~ me',
+    },
+    { name: 'inline code', init: { key: 'e', keyCode: 69 }, markdown: '`format` me' },
+  ];
+
+  async function mountSavingEditor() {
+    const onChange = mock((_markdown: string) => undefined);
+    const onForceSave = mock();
+    const editor = await new Promise<Editor>((resolve) => {
+      render(
+        <RichTextEditor
+          value="format me"
+          onChange={onChange}
+          onForceSave={onForceSave}
+          onReady={resolve}
+          ariaLabel="Body"
+          testId="rich"
+        />,
+      );
+    });
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 7 });
+    });
+    onChange.mockClear();
+    return { editor, onChange, onForceSave };
+  }
+
+  for (const { name, init, markdown } of shortcuts) {
+    it(`applies ${name} from the keyboard without saving`, async () => {
+      const { editor, onChange, onForceSave } = await mountSavingEditor();
+      fireEvent.keyDown(editor.view.dom, { ...init, ctrlKey: true });
+      expect(onChange.mock.calls.at(-1)?.[0]).toBe(markdown);
+      expect(onForceSave).not.toHaveBeenCalled();
+    });
+  }
+
+  it('shows the format as pressed in the selection bubble', async () => {
+    const { editor } = await mountSavingEditor();
+    const strike = await screen.findByRole('button', { name: 'Strikethrough' });
+    expect(strike).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.keyDown(editor.view.dom, { key: 's', keyCode: 83, ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(strike).toHaveAttribute('aria-pressed', 'true'));
+  });
+
+  it('still saves on the unshifted save shortcut', async () => {
+    const { editor, onChange, onForceSave } = await mountSavingEditor();
+    fireEvent.keyDown(editor.view.dom, { key: 's', keyCode: 83, ctrlKey: true });
+    expect(onForceSave).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('opens a focused link field and links the selection', async () => {
+    const { editor, onChange } = await mountSavingEditor();
+    fireEvent.keyDown(editor.view.dom, { key: 'k', keyCode: 75, ctrlKey: true });
+    const input = await screen.findByTestId('rich-link-input');
+    expect(document.activeElement).toBe(input);
+    await userEvent.setup().keyboard('https://example.com{Enter}');
+    await waitFor(() =>
+      expect(onChange.mock.calls.at(-1)?.[0]).toBe('[format](https://example.com) me'),
+    );
+  });
+
+  it('does not submit a form the editor sits in when a link is applied', async () => {
+    const onSubmit = mock();
+    const editor = await new Promise<Editor>((resolve) => {
+      render(
+        <form data-testid="outer" onSubmit={onSubmit}>
+          <RichTextEditor
+            value="format me"
+            onChange={mock()}
+            onReady={resolve}
+            ariaLabel="Body"
+            testId="rich"
+          />
+          <button type="submit">Create</button>
+        </form>,
+      );
+    });
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 7 });
+    });
+    fireEvent.keyDown(editor.view.dom, { key: 'k', keyCode: 75, ctrlKey: true });
+    const input = await screen.findByTestId('rich-link-input');
+    expect(input.closest('form')).toBe(screen.getByTestId('outer'));
+    await userEvent.setup().keyboard('https://example.com{Enter}');
+    expect(editor.getHTML()).toContain('href="https://example.com"');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('offers the current address when the selection is already a link', async () => {
+    const { editor } = await mountSavingEditor();
+    act(() => {
+      editor.commands.setLink({ href: 'https://example.com/old' });
+    });
+    fireEvent.keyDown(editor.view.dom, { key: 'k', keyCode: 75, ctrlKey: true });
+    expect(await screen.findByTestId('rich-link-input')).toHaveValue('https://example.com/old');
+  });
+
+  it('closes only the link field on Escape inside a dialog, then the dialog', async () => {
+    const onOpenChange = mock();
+    const editor = await new Promise<Editor>((resolve) => {
+      render(
+        <Dialog open onOpenChange={onOpenChange}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Host</DialogTitle>
+            <RichTextEditor
+              value="format me"
+              onChange={mock()}
+              onReady={resolve}
+              ariaLabel="Body"
+              testId="rich"
+            />
+          </DialogContent>
+        </Dialog>,
+      );
+    });
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 7 });
+    });
+    fireEvent.keyDown(editor.view.dom, { key: 'k', keyCode: 75, ctrlKey: true });
+    await screen.findByTestId('rich-link-input');
+    const user = userEvent.setup();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('rich-link-input')).toBeNull());
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
+    await user.keyboard('{Escape}');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('leaves the link shortcut alone when nothing is selected', async () => {
+    const { editor } = await mountSavingEditor();
+    act(() => {
+      editor.commands.setTextSelection(1);
+    });
+    const unhandled = fireEvent.keyDown(editor.view.dom, { key: 'k', keyCode: 75, ctrlKey: true });
+    expect(unhandled).toBe(true);
+    expect(screen.queryByTestId('rich-link-input')).toBeNull();
   });
 });
 

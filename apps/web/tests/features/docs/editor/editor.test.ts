@@ -33,6 +33,65 @@ function roundTrip(markdown: string): string {
   return out.trimEnd();
 }
 
+describe('formatting that markdown delimiters cannot hug', () => {
+  const cases = [
+    {
+      name: 'a trailing space inside nested marks',
+      html: '<p><s><strong>text </strong></s>after</p>',
+      markdown: '~~**text**~~ after',
+    },
+    {
+      name: 'a leading space',
+      html: '<p>a<strong> b</strong></p>',
+      markdown: 'a **b**',
+    },
+    {
+      name: 'a marked space',
+      html: '<p>a<strong> </strong>b</p>',
+      markdown: 'a b',
+    },
+    {
+      name: 'strike inside a word',
+      html: '<p>w<s>orkspace</s></p>',
+      markdown: 'w~~orkspace~~',
+    },
+    {
+      name: 'italic inside a word',
+      html: '<p>w<em>orkspace</em></p>',
+      markdown: 'w*orkspace*',
+    },
+    {
+      name: 'a mark that starts inside another',
+      html: '<p><strong>a<em>b</em></strong></p>',
+      markdown: '<strong>a*b*</strong>',
+    },
+    {
+      name: 'punctuation next to a letter',
+      html: '<p>w<strong>(x)</strong>y</p>',
+      markdown: 'w<strong>(x)</strong>y',
+    },
+    {
+      name: 'literal tildes',
+      html: '<p>w~~orkspace~~</p>',
+      markdown: 'w\\~\\~orkspace\\~\\~',
+    },
+  ];
+
+  for (const { name, html, markdown } of cases) {
+    it(`survives a save with ${name}`, () => {
+      const editor = mount('');
+      editor.commands.setContent(html);
+      const saved = docToMarkdown(editor.getJSON()).trimEnd();
+      expect(saved).toBe(markdown);
+      expect(roundTrip(saved)).toBe(markdown);
+      const reopened = mount(saved);
+      expect(reopened.getText()).toBe(editor.getText());
+      reopened.destroy();
+      editor.destroy();
+    });
+  }
+});
+
 describe('markdown round trip', () => {
   it('keeps every construct a stored doc can already contain', () => {
     const source = [

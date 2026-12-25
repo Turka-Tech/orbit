@@ -33,6 +33,114 @@ function roundTrip(markdown: string): string {
   return out.trimEnd();
 }
 
+function typeInto(editor: Editor, text: string): void {
+  for (const character of text) {
+    const { from, to } = editor.state.selection;
+    const typed = editor.view.someProp('handleTextInput', (handle) =>
+      handle(editor.view, from, to, character, () => editor.state.tr.insertText(character)),
+    );
+    if (typed !== true) editor.view.dispatch(editor.state.tr.insertText(character, from, to));
+  }
+}
+
+describe('typing inline markdown', () => {
+  const cases = [
+    { typed: 'w~~orkspace~~', html: '<p>w<s>orkspace</s></p>' },
+    { typed: 'w**orkspace**', html: '<p>w<strong>orkspace</strong></p>' },
+    { typed: '~~**text **~~', html: '<p><strong><s>text </s></strong></p>' },
+    { typed: '**~~text ~~**', html: '<p><strong><s>text </s></strong></p>' },
+    {
+      typed: '~~**text **~~after',
+      html: '<p><strong><s>text </s></strong>after</p>',
+    },
+    {
+      typed: '**text **after',
+      html: '<p><strong>text </strong>after</p>',
+    },
+    { typed: 'plain ~~word~~', html: '<p>plain <s>word</s></p>' },
+    { typed: '`x**y**z`', html: '<p><code>x**y**z</code></p>' },
+    { typed: '`x~~y~~z`', html: '<p><code>x~~y~~z</code></p>' },
+    { typed: 'x~~ y~~', html: '<p>x~~ y~~</p>' },
+    { typed: 'snake_case_name', html: '<p>snake_case_name</p>' },
+  ];
+
+  for (const { typed, html } of cases) {
+    it(`turns ${typed} into ${html}`, () => {
+      const editor = mount('');
+      typeInto(editor, typed);
+      expect(editor.getHTML()).toBe(html);
+      editor.destroy();
+    });
+  }
+});
+
+it('keeps the surrounding format after markdown is typed inside it', () => {
+  const editor = mount('');
+  editor.commands.toggleBold();
+  typeInto(editor, 'a ~~b~~ c');
+  expect(editor.getHTML()).toBe('<p><strong>a <s>b</s> c</strong></p>');
+  editor.destroy();
+});
+
+describe('formatting that markdown delimiters cannot hug', () => {
+  const cases = [
+    {
+      name: 'a trailing space inside nested marks',
+      html: '<p><s><strong>text </strong></s>after</p>',
+      markdown: '~~**text**~~ after',
+    },
+    {
+      name: 'a leading space',
+      html: '<p>a<strong> b</strong></p>',
+      markdown: 'a **b**',
+    },
+    {
+      name: 'a marked space',
+      html: '<p>a<strong> </strong>b</p>',
+      markdown: 'a b',
+    },
+    {
+      name: 'strike inside a word',
+      html: '<p>w<s>orkspace</s></p>',
+      markdown: 'w~~orkspace~~',
+    },
+    {
+      name: 'italic inside a word',
+      html: '<p>w<em>orkspace</em></p>',
+      markdown: 'w*orkspace*',
+    },
+    {
+      name: 'a mark that starts inside another',
+      html: '<p><strong>a<em>b</em></strong></p>',
+      markdown: '<strong>a*b*</strong>',
+    },
+    {
+      name: 'punctuation next to a letter',
+      html: '<p>w<strong>(x)</strong>y</p>',
+      markdown: 'w<strong>(x)</strong>y',
+    },
+    {
+      name: 'literal tildes',
+      html: '<p>w~~orkspace~~</p>',
+      markdown: 'w\\~\\~orkspace\\~\\~',
+    },
+  ];
+
+  for (const { name, html, markdown } of cases) {
+    it(`survives a save with ${name}`, () => {
+      const editor = mount('');
+      editor.commands.setContent(html);
+      const saved = docToMarkdown(editor.getJSON()).trimEnd();
+      expect(saved).toBe(markdown);
+      expect(roundTrip(saved)).toBe(markdown);
+      const reopened = mount(saved);
+      expect(reopened.getText()).toBe(editor.getText());
+      reopened.destroy();
+      editor.destroy();
+    });
+  }
+});
+
 describe('markdown round trip', () => {
   it('keeps every construct a stored doc can already contain', () => {
     const source = [

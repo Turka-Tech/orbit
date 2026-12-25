@@ -1,11 +1,19 @@
 import { codeLowlight } from '@orbit/services/markdown';
-import { Extension, mergeAttributes, Node } from '@tiptap/core';
+import {
+  Extension,
+  InputRule,
+  type InputRuleFinder,
+  markInputRule,
+  mergeAttributes,
+  Node,
+} from '@tiptap/core';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Highlight from '@tiptap/extension-highlight';
 import Image from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
+import type { MarkType } from '@tiptap/pm/model';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { CodeBlockView } from './code-block-view.tsx';
@@ -85,6 +93,44 @@ export const MenuKeymap = Extension.create<{ handler: MenuKeyHandlerRef | null }
   },
 });
 
+function outsideInlineCode(pattern: RegExp): InputRuleFinder {
+  return (text) => {
+    const match = pattern.exec(text);
+    const content = match?.[1];
+    if (match === null || content === undefined) return null;
+    const backticks = text.slice(0, match.index).split('`').length - 1;
+    if (backticks % 2 === 1) return null;
+    return { index: match.index, text: match[0], replaceWith: content };
+  };
+}
+
+function formattingRule(pattern: RegExp, type: MarkType): InputRule {
+  const find = outsideInlineCode(pattern);
+  const rule = markInputRule({ find, type });
+  return new InputRule({
+    find,
+    handler: (props) => {
+      const outerMarks = props.state.doc.resolve(props.range.from + 1).marks();
+      const handled = rule.handler(props);
+      props.state.tr.setStoredMarks(outerMarks);
+      return handled;
+    },
+  });
+}
+
+export const InlineFormatting = Extension.create({
+  name: 'orbitInlineFormatting',
+  priority: 1000,
+  addInputRules() {
+    const { bold, strike } = this.editor.schema.marks;
+    if (bold === undefined || strike === undefined) return [];
+    return [
+      formattingRule(/\*\*(?!\s)([^*]+)\*\*$/, bold),
+      formattingRule(/~~(?!\s)([^~]+)~~$/, strike),
+    ];
+  },
+});
+
 const CodeBlock = CodeBlockLowlight.extend({
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockView);
@@ -112,6 +158,7 @@ export function editorExtensions(handler: MenuKeyHandlerRef, placeholder = '') {
     ToggleSummary,
     ToggleBlock,
     LinkClick,
+    InlineFormatting,
     MenuKeymap.configure({ handler }),
   ];
 }

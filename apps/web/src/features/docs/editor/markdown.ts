@@ -37,60 +37,165 @@ function escapeInline(text: string): string {
   return text
     .replace(/\\/g, '\\\\')
     .replace(/([*`[\]])/g, '\\$1')
+    .replace(/~~/g, '\\~\\~')
     .replace(/(^|\s)_/g, '$1\\_')
     .replace(/_(\s|$)/g, '\\_$1')
     .replace(/<(?=[a-zA-Z/!?])/g, '\\<');
 }
 
-function markName(mark: { type?: string }): string {
-  return mark.type ?? '';
+interface InlineMark {
+  readonly type: string;
+  readonly href: string;
 }
 
-function applyMarks(text: string, node: JSONContent): string {
-  const marks = node.marks ?? [];
-  let value = text;
-  if (marks.some((mark) => markName(mark) === 'code')) value = `\`${text}\``;
-  if (marks.some((mark) => markName(mark) === 'bold')) value = `**${value}**`;
-  if (marks.some((mark) => markName(mark) === 'italic')) value = `_${value}_`;
-  if (marks.some((mark) => markName(mark) === 'strike')) value = `~~${value}~~`;
-  if (marks.some((mark) => markName(mark) === 'underline')) value = `<u>${value}</u>`;
-  if (marks.some((mark) => markName(mark) === 'highlight')) value = `<mark>${value}</mark>`;
+interface InlineLeaf {
+  readonly text: string;
+  readonly marks: readonly InlineMark[];
+}
 
-  const link = marks.find((mark) => markName(mark) === 'link');
-  if (link !== undefined) {
-    const href = link.attrs === undefined ? '' : link.attrs['href'];
-    value = `[${value}](${typeof href === 'string' ? href : ''})`;
+interface Emphasis {
+  readonly delimiters: readonly string[];
+  readonly tag: string;
+}
+
+const MARK_NESTING = [
+  'link',
+  'highlight',
+  'underline',
+  'strike',
+  'italic',
+  'bold',
+  'code',
+] as const;
+
+const EMPHASIS = new Map<string, Emphasis>([
+  ['strike', { delimiters: ['~~'], tag: 'del' }],
+  ['italic', { delimiters: ['_', '*'], tag: 'em' }],
+  ['bold', { delimiters: ['**'], tag: 'strong' }],
+]);
+
+const EDGE_WHITESPACE = /^((?:\\\n|\s)*)([\s\S]*?)((?:\\\n|\s)*)$/;
+const STARTS_AT_BOUNDARY = /^(?:$|[\s\p{P}\p{S}])/u;
+const ENDS_AT_BOUNDARY = /(?:^|[\s\p{P}\p{S}])$/u;
+const STARTS_WITH_PUNCTUATION = /^[\p{P}\p{S}]/u;
+const ENDS_WITH_PUNCTUATION = /[\p{P}\p{S}]$/u;
+
+function marksOf(node: JSONContent): readonly InlineMark[] {
+  return (node.marks ?? []).map((mark) => {
+    const href = mark.attrs?.['href'];
+    return { type: mark.type, href: typeof href === 'string' ? href : '' };
+  });
+}
+
+function leafText(node: JSONContent, marks: readonly InlineMark[]): string {
+  if (node.type === 'hardBreak') return '\\\n';
+  if (node.type === 'image') return `![${stringAttr(node, 'alt')}](${stringAttr(node, 'src')})`;
+  if (node.type === 'mention') return `@${stringAttr(node, 'id', stringAttr(node, 'label'))}`;
+  if (node.text === undefined) return inlineOf(node.content);
+  return marks.some((mark) => mark.type === 'code') ? node.text : escapeInline(node.text);
+}
+
+function sameMark(left: InlineMark, right: InlineMark): boolean {
+  return left.type === right.type && left.href === right.href;
+}
+
+function runLength(leaves: readonly InlineLeaf[], mark: InlineMark): number {
+  const end = leaves.findIndex((leaf) => !leaf.marks.some((other) => sameMark(other, mark)));
+  return end === -1 ? leaves.length : end;
+}
+
+function outermostMark(leaves: readonly InlineLeaf[]): { mark: InlineMark; length: number } | null {
+  let outermost: { mark: InlineMark; length: number } | null = null;
+  for (const type of MARK_NESTING) {
+    const mark = leaves[0]?.marks.find((candidate) => candidate.type === type);
+    if (mark === undefined) continue;
+    const length = type === 'code' ? 1 : runLength(leaves, mark);
+    if (outermost === null || (type !== 'code' && length > outermost.length)) {
+      outermost = { mark, length };
+    }
   }
-  return value;
+  return outermost;
+}
+
+function delimiterParses(delimiter: string, before: string, core: string, after: string): boolean {
+  const character = delimiter.charAt(0);
+  const touches =
+    before.endsWith(character) ||
+    after.startsWith(character) ||
+    core.startsWith(character) ||
+    core.endsWith(character);
+  if (touches) return false;
+  const opens = ENDS_AT_BOUNDARY.test(before);
+  const closes = STARTS_AT_BOUNDARY.test(after);
+  if (character === '_') return opens && closes;
+  return (
+    (opens || !STARTS_WITH_PUNCTUATION.test(core)) && (closes || !ENDS_WITH_PUNCTUATION.test(core))
+  );
+}
+
+function emphasize(emphasis: Emphasis, before: string, text: string, after: string): string {
+  const [, leading = '', core = '', trailing = ''] = EDGE_WHITESPACE.exec(text) ?? [];
+  if (core.length === 0) return text;
+  const delimiter = emphasis.delimiters.find((candidate) =>
+    delimiterParses(candidate, before + leading, core, trailing + after),
+  );
+  const wrapped =
+    delimiter === undefined
+      ? `<${emphasis.tag}>${core}</${emphasis.tag}>`
+      : `${delimiter}${core}${delimiter}`;
+  return `${leading}${wrapped}${trailing}`;
+}
+
+function applyMark(mark: InlineMark, before: string, text: string, after: string): string {
+  const emphasis = EMPHASIS.get(mark.type);
+  if (emphasis !== undefined) return emphasize(emphasis, before, text, after);
+  if (mark.type === 'code') return `\`${text}\``;
+  if (mark.type === 'underline') return `<u>${text}</u>`;
+  if (mark.type === 'highlight') return `<mark>${text}</mark>`;
+  return `[${text}](${mark.href})`;
+}
+
+function openingOf(leaf: InlineLeaf | undefined): string {
+  if (leaf === undefined) return '';
+  return leaf.marks.length === 0 || /^\s/.test(leaf.text) ? leaf.text : '*';
+}
+
+function inlineRuns(leaves: readonly InlineLeaf[], before: string, after: string): string {
+  let out = '';
+  let index = 0;
+  while (index < leaves.length) {
+    const rest = leaves.slice(index);
+    const outermost = outermostMark(rest);
+    if (outermost === null) {
+      out += rest[0]?.text ?? '';
+      index += 1;
+      continue;
+    }
+    const { mark, length } = outermost;
+    const inside = rest.slice(0, length).map((leaf) => ({
+      text: leaf.text,
+      marks: leaf.marks.filter((other) => !sameMark(other, mark)),
+    }));
+    const following = rest[length];
+    out += applyMark(
+      mark,
+      before + out,
+      inlineRuns(inside, '>', '<'),
+      following === undefined ? after : openingOf(following),
+    );
+    index += length;
+  }
+  return out;
 }
 
 function inlineOf(nodes: readonly JSONContent[] | undefined): string {
-  if (nodes === undefined) return '';
-  let out = '';
-  for (const node of nodes) {
-    if (node.type === 'hardBreak') {
-      out += '\\\n';
-      continue;
-    }
-    if (node.type === 'image') {
-      out += `![${stringAttr(node, 'alt')}](${stringAttr(node, 'src')})`;
-      continue;
-    }
-    if (node.type === 'mention') {
-      out += `@${stringAttr(node, 'id', stringAttr(node, 'label'))}`;
-      continue;
-    }
-    if (node.text === undefined) {
-      out += inlineOf(node.content);
-      continue;
-    }
-    const marks = node.marks ?? [];
-    const raw = marks.some((mark) => markName(mark) === 'code')
-      ? node.text
-      : escapeInline(node.text);
-    out += applyMarks(raw, node);
-  }
-  return out;
+  const leaves = (nodes ?? []).map((node) => {
+    const marks = marksOf(node).filter((mark) =>
+      MARK_NESTING.some((supported) => supported === mark.type),
+    );
+    return { text: leafText(node, marks), marks };
+  });
+  return inlineRuns(leaves, '', '');
 }
 
 function guardBlockStart(text: string): string {

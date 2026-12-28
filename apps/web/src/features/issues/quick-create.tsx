@@ -8,8 +8,8 @@ import {
 
 import { sprintLabel } from '@orbit/shared/utils';
 import type { Editor, JSONContent } from '@tiptap/core';
-import { Box, ChevronRight, RefreshCw, Tag, Users } from 'lucide-react';
-import { usePathname } from 'next/navigation';
+import { Box, ChevronRight, CircleCheck, RefreshCw, Tag, Users } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Avatar } from '@/components/ui/avatar.tsx';
 import { Button } from '@/components/ui/button.tsx';
@@ -38,6 +38,8 @@ import { type CreateIssueInput, useCreateIssue, useUpdateIssue } from '@/lib/que
 import { sprintOptions } from '@/lib/sprint-options.ts';
 import { DuplicateSuggestions } from './duplicate-suggestions.tsx';
 import { EstimateGlyph, estimateLabel } from './estimate-glyph.tsx';
+import { absoluteIssueUrl } from './issue-copy-actions.tsx';
+import { issueHref } from './issue-link.tsx';
 import { IssuePeek } from './issue-peek.tsx';
 import {
   attachPending,
@@ -59,6 +61,8 @@ export interface QuickCreateDialogProps {
   readonly defaultStateId?: string | null;
   readonly defaultAssigneeId?: string | null;
 }
+
+const CREATED_TOAST_MS = 8000;
 
 const chipClassName =
   'flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-2xs text-muted transition-colors duration-[var(--duration-fast)] hover:border-border-strong hover:text-text';
@@ -247,6 +251,7 @@ export function QuickCreateDialog({
   const { teams, states, members, labels, projects, cycles, ready } = useWorkspace();
   const { toast } = useToast();
   const pathname = usePathname();
+  const router = useRouter();
   const firstProjectId = initialProject(projects, defaultProjectId);
   const firstProject = projects.find((project) => project.id === firstProjectId);
   const firstTeamId = initialTeam(teams, defaultTeamId, firstProject);
@@ -272,6 +277,7 @@ export function QuickCreateDialog({
   const editorRef = useRef<Editor | null>(null);
   const descriptionDocument = useRef<JSONContent | null>(null);
   const previewPath = useRef(pathname);
+  const changeOpenRef = useRef<(next: boolean) => void>(onOpenChange);
 
   const { duplicates } = useDuplicateIssues(teamId, title);
 
@@ -421,12 +427,57 @@ export function QuickCreateDialog({
     setProjectId(nextProjectId);
   };
 
+  const copyIssueUrl = async (identifier: string): Promise<void> => {
+    const url = absoluteIssueUrl(identifier, window.location.origin);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast({ title: 'Link copied', description: url });
+    } catch {
+      toast({ title: 'Could not copy the link', description: url, tone: 'danger' });
+    }
+  };
+
+  const announceCreated = (issue: Issue, teamName: string | undefined): void => {
+    toast({
+      title: 'Issue created',
+      icon: <CircleCheck className="size-4 text-success" aria-hidden="true" />,
+      description: (
+        <span className="line-clamp-2 break-words">
+          <span className="font-medium text-text">{issue.title}</span>
+          {teamName === undefined ? null : ` in ${teamName}`}
+        </span>
+      ),
+      durationMs: CREATED_TOAST_MS,
+      buttons: [
+        {
+          id: 'copy-url',
+          label: 'Copy URL',
+          hotkey: '2',
+          onSelect: () => {
+            copyIssueUrl(issue.identifier).catch(() => undefined);
+          },
+        },
+        {
+          id: 'view-issue',
+          label: 'View issue',
+          hotkey: '1',
+          primary: true,
+          onSelect: () => {
+            changeOpenRef.current(false);
+            router.push(issueHref(issue.identifier));
+          },
+        },
+      ],
+    });
+  };
+
   const submit = (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     if (submittingRef.current || create.isPending) return;
     if (teamId === null || title.trim().length === 0) return;
     const body = description;
     const held = pending;
+    const teamName = teams.find((team) => team.id === teamId)?.name;
     submittingRef.current = true;
     setDismissedDuplicates(true);
     create.mutate(
@@ -452,6 +503,7 @@ export function QuickCreateDialog({
           heldRef.current = heldRef.current.filter((entry) => !held.includes(entry));
           setPending((current) => current.filter((entry) => !held.includes(entry)));
           finalize(issue, body, held);
+          announceCreated(issue, teamName);
           if (!createMore) {
             draftInitialized.current = false;
             onOpenChange(false);
@@ -493,6 +545,7 @@ export function QuickCreateDialog({
     }
     onOpenChange(next);
   };
+  changeOpenRef.current = changeOpen;
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>

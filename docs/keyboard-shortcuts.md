@@ -80,6 +80,17 @@ to keep.
 Selecting several issues and then pressing <kbd>s</kbd>, <kbd>p</kbd>,
 <kbd>a</kbd> or <kbd>l</kbd> changes them all at once.
 
+### After creating an issue
+
+A popup confirms the new issue and stays for eight seconds.
+
+| Keys | Does |
+| --- | --- |
+| <kbd>1</kbd> | View the new issue |
+| <kbd>2</kbd> | Copy its URL |
+
+They act on the newest popup, and only while it is showing.
+
 ### Changing an issue
 
 | Keys | Does |

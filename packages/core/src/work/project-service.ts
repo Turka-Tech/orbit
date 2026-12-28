@@ -21,7 +21,7 @@ import {
 import { conflict, notFound } from '@orbit/shared/errors';
 import type { SyncAction } from '@orbit/shared/events';
 import { scopes } from '@orbit/shared/events';
-import type { Principal } from '@orbit/shared/policy';
+import type { Permission, Principal } from '@orbit/shared/policy';
 import { assertCan, assertInTeam, teamScope } from '@orbit/shared/policy';
 import { shiftCalendarDate, slugify, truncate } from '@orbit/shared/utils';
 import {
@@ -197,7 +197,24 @@ export async function createProject(
   input: unknown,
   executor?: Transaction,
 ): Promise<{ project: ProjectRow; actions: SyncAction[] }> {
-  assertCan(principal, 'project:manage');
+  return await createProjectWithPermission(principal, input, 'project:manage', executor);
+}
+
+export async function createSlackProject(
+  principal: Principal,
+  input: unknown,
+  executor?: Transaction,
+): Promise<{ project: ProjectRow; actions: SyncAction[] }> {
+  return await createProjectWithPermission(principal, input, 'slack:task:capture', executor);
+}
+
+async function createProjectWithPermission(
+  principal: Principal,
+  input: unknown,
+  permission: Permission,
+  executor: Transaction | undefined,
+): Promise<{ project: ProjectRow; actions: SyncAction[] }> {
+  assertCan(principal, permission);
   const parsed = projectCreateSchema.parse(input);
 
   const perform = async (tx: Transaction) => {

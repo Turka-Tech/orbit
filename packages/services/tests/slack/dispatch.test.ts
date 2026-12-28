@@ -22,6 +22,7 @@ import {
   ensureSlackIntegration,
   ensureSlackIntegrationWithVersion,
   issueIdentifierFromUrl,
+  linkSlackUserToMember,
   resolveIssueUnfurls,
   resolveSlackContext,
   resolveSlackTargets,
@@ -2948,6 +2949,41 @@ describe('resolveIssueUnfurls', () => {
         url,
       ]);
       expect(await resolveIssueUnfurls(tx, other.organizationId, [url])).toEqual({});
+    });
+  });
+});
+
+describe('linkSlackUserToMember', () => {
+  it('links a Slack email to one verified active Orbit member and refuses conflicts', async () => {
+    await withRollback(async (tx) => {
+      const fixture = await seed(tx);
+      const [account] = await tx
+        .select({ email: user.email })
+        .from(user)
+        .where(eq(user.id, fixture.userId))
+        .limit(1);
+      if (account === undefined) throw new Error('Missing Slack identity fixture.');
+      await tx.update(user).set({ emailVerified: true }).where(eq(user.id, fixture.userId));
+      const slackUser = {
+        id: 'U-Ada',
+        email: account.email,
+        displayName: 'Ada Slack',
+      };
+
+      await expect(
+        linkSlackUserToMember(tx, {
+          organizationId: fixture.organizationId,
+          integrationId: fixture.integrationId,
+          slackUser,
+        }),
+      ).resolves.toEqual({ userId: fixture.userId, displayName: 'Ada Slack' });
+      await expect(
+        linkSlackUserToMember(tx, {
+          organizationId: fixture.organizationId,
+          integrationId: fixture.integrationId,
+          slackUser: { ...slackUser, id: 'U-Other' },
+        }),
+      ).resolves.toBeNull();
     });
   });
 });

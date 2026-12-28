@@ -361,6 +361,89 @@ export async function syncSlackUserMappings(
   return await reconcile(database);
 }
 
+export async function linkSlackUserToMember(
+  database: SlackDatabase,
+  input: {
+    readonly organizationId: string;
+    readonly integrationId: string;
+    readonly slackUser: SlackUser;
+  },
+): Promise<{ readonly userId: string; readonly displayName: string } | null> {
+  const existing = await database
+    .select({
+      userId: slackUserMapping.userId,
+      displayName: slackUserMapping.slackDisplayName,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      memberId: member.id,
+      isAgent: member.isAgent,
+    })
+    .from(slackUserMapping)
+    .innerJoin(user, eq(user.id, slackUserMapping.userId))
+    .innerJoin(
+      member,
+      and(
+        eq(member.userId, user.id),
+        eq(member.organizationId, input.organizationId),
+        eq(member.isAgent, false),
+      ),
+    )
+    .where(
+      and(
+        eq(slackUserMapping.integrationId, input.integrationId),
+        eq(slackUserMapping.organizationId, input.organizationId),
+        eq(slackUserMapping.slackUserId, input.slackUser.id),
+      ),
+    )
+    .limit(1);
+  const mapped = existing[0];
+  if (mapped !== undefined) {
+    return mapped.emailVerified ? { userId: mapped.userId, displayName: mapped.displayName } : null;
+  }
+  if (input.slackUser.email === null) return null;
+  const matching = await database
+    .select({ userId: user.id })
+    .from(user)
+    .innerJoin(
+      member,
+      and(
+        eq(member.userId, user.id),
+        eq(member.organizationId, input.organizationId),
+        eq(member.isAgent, false),
+      ),
+    )
+    .where(and(eq(user.emailVerified, true), sql`lower(${user.email}) = ${input.slackUser.email}`))
+    .limit(1);
+  const account = matching[0];
+  if (account === undefined) return null;
+  await database
+    .insert(slackUserMapping)
+    .values({
+      id: randomUUIDv7(),
+      organizationId: input.organizationId,
+      integrationId: input.integrationId,
+      userId: account.userId,
+      slackUserId: input.slackUser.id,
+      slackDisplayName: input.slackUser.displayName,
+    })
+    .onConflictDoNothing();
+  const linked = await database
+    .select({ userId: slackUserMapping.userId })
+    .from(slackUserMapping)
+    .where(
+      and(
+        eq(slackUserMapping.integrationId, input.integrationId),
+        eq(slackUserMapping.organizationId, input.organizationId),
+        eq(slackUserMapping.slackUserId, input.slackUser.id),
+        eq(slackUserMapping.userId, account.userId),
+      ),
+    )
+    .limit(1);
+  return linked[0] === undefined
+    ? null
+    : { userId: linked[0].userId, displayName: input.slackUser.displayName };
+}
+
 export function isSlackReauthorizationError(error: unknown): error is SlackApiError {
   return error instanceof SlackApiError && SLACK_REAUTHORIZATION_ERRORS.has(error.code);
 }

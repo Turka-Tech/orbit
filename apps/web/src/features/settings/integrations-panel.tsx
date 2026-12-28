@@ -108,16 +108,42 @@ export function IntegrationsPanel({
           {activeProvider === 'slack' && settings.slack === undefined ? (
             <IntegrationCard
               title="Slack"
-              description="Send updates to Slack channels, receive personal notifications and preview Orbit links."
-              status={<Badge tone="outline">Disabled on this server</Badge>}
+              description="Create Orbit tasks from Slack messages and get the result in the original thread."
+              status={<Badge tone="warning">Disabled on this server</Badge>}
             >
-              <p className="text-muted text-xs">
-                The server operator needs to configure and enable the Slack app. A workspace admin
-                can then connect a Slack workspace and choose its channels.
-              </p>
-              <Link href="/settings/deployment#slack" className="text-accent text-xs underline">
-                Set up Slack
-              </Link>
+              <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface-2 p-3 sm:p-4">
+                <div>
+                  <h4 className="font-medium text-dense text-text">Get started in three steps</h4>
+                  <p className="mt-1 text-faint text-xs">
+                    The server operator prepares the app. An Orbit admin connects the Slack
+                    workspace once. Then each channel is enabled from Slack.
+                  </p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <SlackSetupStep
+                    number="1"
+                    title="Configure Slack"
+                    description="Set the app credentials, scopes, and interaction URL for this server."
+                  />
+                  <SlackSetupStep
+                    number="2"
+                    title="Connect the workspace"
+                    description="An Orbit admin authorizes the Slack workspace once."
+                  />
+                  <SlackSetupStep
+                    number="3"
+                    title="Add Orbit to channels"
+                    description="Invite Orbit in Slack anywhere people should capture tasks."
+                  />
+                </div>
+                <p className="text-muted text-xs">
+                  No Orbit channel mapping is needed for task capture. Orbit creates a project from
+                  the channel name when the first task is saved.
+                </p>
+              </div>
+              <Button asChild variant="primary" size="sm" className="w-fit">
+                <Link href="/settings/deployment#slack">Set up Slack</Link>
+              </Button>
             </IntegrationCard>
           ) : null}
           {activeProvider !== 'slack' || settings.slack === undefined ? null : (
@@ -163,6 +189,28 @@ function ConnectionBadge({ connected }: { connected: boolean }) {
     <Badge tone="success">Connected</Badge>
   ) : (
     <Badge tone="outline">Not connected</Badge>
+  );
+}
+
+function SlackSetupStep({
+  number,
+  title,
+  description,
+}: {
+  number: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-border bg-surface px-3 py-2.5">
+      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-2xs font-medium text-accent">
+        {number}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-xs font-medium text-text">{title}</span>
+        <span className="text-faint text-2xs leading-relaxed">{description}</span>
+      </div>
+    </div>
   );
 }
 
@@ -273,7 +321,7 @@ function ChannelPicker({
       open={open}
       onOpenChange={onOpenChange}
       title="Connect a channel"
-      description="Search channels Orbit can see and map one to a team, or the whole workspace."
+      description="Choose where Orbit sends notifications and previews links. Message task capture only needs Orbit invited in Slack."
       searchPlaceholder="Search channels…"
       items={items}
       isLoading={query.isLoading}
@@ -334,59 +382,80 @@ function SlackSection({
   return (
     <IntegrationCard
       title="Slack"
-      description="Map a channel to a team or workspace. Orbit groups issue, document and pull request updates into one thread per conversation. Personal Slack DMs follow each member's notification preferences."
+      description="Create tasks from Slack messages and get each result in its source thread. Channel mappings are only for notifications and link previews."
       status={<ConnectionBadge connected={settings.slackHasToken} />}
     >
       {settings.slackHasToken ? (
         <div className="flex flex-col gap-2.5">
+          <SlackTaskCaptureGuide />
           <SlackDeliveryHealth settings={settings} />
-          <p className="text-faint text-xs">
-            {settings.memberSync.mapped} of {settings.memberSync.eligible} workspace members matched
-            by email.
-          </p>
-          {settings.memberSync.ready ? null : (
-            <p className="text-faint text-xs">Reconnect Slack to enable workspace member sync.</p>
-          )}
-          {syncStatus === null ? null : (
-            <p role="status" className="text-success text-xs">
-              {syncStatus}
-            </p>
-          )}
-          <ul className="flex flex-col overflow-hidden rounded-lg border border-border">
-            {settings.channels.length === 0 ? (
-              <li className="px-3 py-2.5 text-faint text-xs">No channels connected yet.</li>
-            ) : (
-              settings.channels.map((channel) => (
-                <LinkedChannelRow
-                  key={channel.channelId}
-                  channel={channel}
-                  teams={settings.teams}
-                  canManage={canManage}
-                  onCall={onCall}
-                />
-              ))
-            )}
-          </ul>
-          {canManage ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" size="sm" onClick={() => setPickerOpen(true)}>
-                Connect a channel
-              </Button>
-              {settings.memberSync.ready ? (
-                <Button variant="secondary" size="sm" aria-disabled={syncing} onClick={syncMembers}>
-                  {syncing ? 'Syncing Slack members' : 'Sync Slack members'}
-                </Button>
-              ) : null}
-              <ConnectCta
-                canManage={canManage}
-                enabled={settings.slackConnectEnabled}
-                href="/api/integrations/slack/start"
-                label="Reconnect Slack"
-                variant="secondary"
-                pendingHint="Ask the server operator to finish configuring the Slack app before reconnecting."
-              />
+          <section className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:p-4">
+            <div>
+              <h4 className="font-medium text-dense text-text">Notifications and link previews</h4>
+              <p className="mt-1 text-faint text-xs">
+                Connect a channel here only if Orbit should send notifications or preview task links
+                there. This does not control message task capture.
+              </p>
             </div>
-          ) : null}
+            <ul className="flex flex-col overflow-hidden rounded-lg border border-border">
+              {settings.channels.length === 0 ? (
+                <li className="px-3 py-2.5 text-faint text-xs">
+                  No notification channels connected yet.
+                </li>
+              ) : (
+                settings.channels.map((channel) => (
+                  <LinkedChannelRow
+                    key={channel.channelId}
+                    channel={channel}
+                    teams={settings.teams}
+                    canManage={canManage}
+                    onCall={onCall}
+                  />
+                ))
+              )}
+            </ul>
+            {canManage ? (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" size="sm" onClick={() => setPickerOpen(true)}>
+                  Connect a channel
+                </Button>
+                {settings.memberSync.ready ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-disabled={syncing}
+                    onClick={syncMembers}
+                  >
+                    {syncing ? 'Syncing Slack members' : 'Sync Slack members'}
+                  </Button>
+                ) : null}
+                <ConnectCta
+                  canManage={canManage}
+                  enabled={settings.slackConnectEnabled}
+                  href="/api/integrations/slack/start"
+                  label="Reconnect Slack"
+                  variant="secondary"
+                  pendingHint="Ask the server operator to finish configuring the Slack app before reconnecting."
+                />
+              </div>
+            ) : null}
+          </section>
+          <section className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-3">
+            <h4 className="font-medium text-dense text-text">Slack account matching</h4>
+            <p className="text-faint text-xs">
+              {settings.memberSync.mapped} of {settings.memberSync.eligible} workspace members
+              matched by email for notifications. Task capture links an active Orbit account on
+              first use, after that person signs in with the same verified email.
+            </p>
+            {settings.memberSync.ready ? null : (
+              <p className="text-muted text-xs">Reconnect Slack to enable workspace member sync.</p>
+            )}
+            {syncStatus === null ? null : (
+              <p role="status" className="text-success text-xs">
+                {syncStatus}
+              </p>
+            )}
+          </section>
           {canManage ? (
             <ChannelPicker
               open={pickerOpen}
@@ -409,5 +478,36 @@ function SlackSection({
         Slack setup and verification
       </Link>
     </IntegrationCard>
+  );
+}
+
+function SlackTaskCaptureGuide() {
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 p-3 sm:p-4">
+      <div>
+        <h4 className="font-medium text-dense text-text">Create a task from a message</h4>
+        <p className="mt-1 text-faint text-xs">
+          Add Orbit to the Slack channel, then use the message menu. Orbit captures the thread and
+          replies with the result.
+        </p>
+      </div>
+      <ol className="grid gap-2 sm:grid-cols-3">
+        <SlackSetupStep
+          number="1"
+          title="Open the message menu"
+          description="Choose Create Orbit task on a message in a channel where Orbit is present."
+        />
+        <SlackSetupStep
+          number="2"
+          title="Review only if needed"
+          description="One team and a clear title create directly. Missing titles or multiple teams open a form."
+        />
+        <SlackSetupStep
+          number="3"
+          title="Follow the thread reply"
+          description="The task uses the channel project and the selected team's initial status."
+        />
+      </ol>
+    </section>
   );
 }

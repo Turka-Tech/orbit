@@ -113,6 +113,70 @@ describe('buildUnfurl', () => {
 });
 
 describe('SlackClient', () => {
+  it('reads a Slack thread, resolves a Slack user and posts a private reply', async () => {
+    const requests: { url: string; method: string }[] = [];
+    const fetch = Object.assign(
+      (input: URL | RequestInfo, init?: RequestInit): Promise<Response> => {
+        const url = String(input);
+        requests.push({ url, method: init?.method ?? 'GET' });
+        let body: Record<string, unknown>;
+        if (url.includes('conversations.replies')) {
+          body = {
+            ok: true,
+            messages: [
+              {
+                ts: '1720000000.000001',
+                user: 'U-GOURAV',
+                text: 'Please fix checkout.',
+                files: [{ name: 'checkout.png' }],
+              },
+            ],
+          };
+        } else if (url.includes('users.info')) {
+          body = {
+            ok: true,
+            user: {
+              id: 'U-GOURAV',
+              is_bot: false,
+              profile: { email: 'gourav@example.com', display_name: 'Gourav Singh' },
+            },
+          };
+        } else {
+          body = { ok: true, message_ts: '1720000000.000002' };
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }),
+        );
+      },
+      { preconnect: () => undefined },
+    );
+    const client = new SlackClient({
+      token: 'xoxb-test',
+      baseUrl: 'https://slack.test/api',
+      fetch,
+    });
+
+    await expect(client.conversationReplies('C1', '1720000000.000001')).resolves.toEqual([
+      {
+        ts: '1720000000.000001',
+        userId: 'U-GOURAV',
+        text: 'Please fix checkout.',
+        files: ['checkout.png'],
+      },
+    ]);
+    await expect(client.userInfo('U-GOURAV')).resolves.toEqual({
+      id: 'U-GOURAV',
+      email: 'gourav@example.com',
+      displayName: 'Gourav Singh',
+    });
+    await client.postEphemeral({ channel: 'C1', user: 'U-GOURAV', text: 'Task URL' });
+    expect(requests.map((request) => request.url)).toEqual([
+      'https://slack.test/api/conversations.replies?channel=C1&ts=1720000000.000001&limit=200',
+      'https://slack.test/api/users.info?user=U-GOURAV',
+      'https://slack.test/api/chat.postEphemeral',
+    ]);
+  });
+
   it('opens a direct message conversation', async () => {
     const requests: { url: string; body: Record<string, unknown> }[] = [];
     const fetch = Object.assign(

@@ -26,16 +26,31 @@ function deploymentOrigin(environment: Environment): string | null {
 function slackManifest(origin: string): string {
   return JSON.stringify(
     {
-      display_information: { name: 'Orbit', description: 'Task updates and link previews' },
+      display_information: {
+        name: 'Orbit',
+        description: 'Create tasks from messages, receive updates and preview links',
+      },
       features: {
         bot_user: { display_name: 'Orbit', always_online: false },
         unfurl_domains: [new URL(origin).hostname],
+        shortcuts: [
+          {
+            name: 'Create Orbit task',
+            type: 'message',
+            callback_id: 'orbit_create_task',
+            description: 'Create an Orbit task from this message and its thread',
+          },
+        ],
       },
       oauth_config: {
         redirect_urls: [`${origin}/api/integrations/slack/callback`],
         scopes: { bot: SLACK_BOT_SCOPES },
       },
       settings: {
+        interactivity: {
+          is_enabled: true,
+          request_url: `${origin}/api/webhooks/slack/interactions`,
+        },
         event_subscriptions: {
           request_url: `${origin}/api/webhooks/slack`,
           bot_events: ['link_shared'],
@@ -65,6 +80,10 @@ export function deploymentGuides(
     slackValues.push(
       { label: 'Slack OAuth redirect URL', value: `${origin}/api/integrations/slack/callback` },
       { label: 'Slack Events API request URL', value: `${origin}/api/webhooks/slack` },
+      {
+        label: 'Slack interaction request URL',
+        value: `${origin}/api/webhooks/slack/interactions`,
+      },
       { label: 'Slack link unfurl domain', value: new URL(origin).hostname },
       { label: 'Slack app manifest', value: manifest },
     );
@@ -117,11 +136,11 @@ export function deploymentGuides(
       title: 'Set up the Slack app',
       steps: [
         ...addressStep,
-        'Create a Slack app using the generated manifest. It includes the eight required bot scopes, OAuth redirect, HTTP Events API URL, link_shared event and your Orbit unfurl domain. Socket Mode, slash commands and app-level tokens are not needed.',
+        'Create a Slack app using the generated manifest. It includes the bot scopes, OAuth redirect, HTTP Events API URL, message shortcut, interaction URL, link_shared event and your Orbit unfurl domain. Socket Mode, slash commands and app-level tokens are not needed.',
         'Open Basic Information > App Credentials in Slack. Copy the Client ID, Client Secret and Signing Secret into SLACK_CLIENT_ID, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET in the hosting environment. Keep SLACK_ENABLED=false while preparing the deployment.',
         'If people will connect other Slack workspaces, activate public distribution in Slack. A private app can only be installed in its development workspace.',
         'After applying migrations and configuring the app, set SLACK_ENABLED=true and redeploy. This makes Slack available to every Orbit workspace. Return to Slack to verify the Events API URL; retry verification after enabling if Slack could not reach it during app creation.',
-        'Open Slack in Integrations and choose Add to Slack. Approve access as a workspace admin, invite the bot to a channel, then map that channel to an Orbit team or explicitly to the whole workspace. Reinstall if scopes or the unfurl domain change.',
+        'Open Slack in Integrations and choose Add to Slack. Approve access as a workspace admin. Invite Orbit to each Slack channel where people will create tasks. Channel names become Orbit project names, and the task creator chooses the Orbit team during capture when multiple teams are available. Reinstall after adding scopes or changing the app manifest.',
       ],
       verification: [
         'Confirm Slack reports the Events API request URL as verified and Orbit shows the workspace as connected.',

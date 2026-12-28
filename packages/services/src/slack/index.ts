@@ -204,6 +204,39 @@ const conversationResponseSchema = z.discriminatedUnion('ok', [
   }),
 ]);
 
+const threadRepliesResponseSchema = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    messages: z.array(
+      z.object({
+        ts: z.string().min(1),
+        user: z.string().optional(),
+        text: z.string().default(''),
+        files: z
+          .array(z.object({ name: z.string().optional(), title: z.string().optional() }))
+          .default([]),
+      }),
+    ),
+    has_more: z.boolean().default(false),
+    response_metadata: z.object({ next_cursor: z.string().default('') }).optional(),
+  }),
+  z.object({ ok: z.literal(false), error: z.string().optional() }),
+]);
+
+const userInfoResponseSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), user: z.unknown() }),
+  z.object({ ok: z.literal(false), error: z.string().optional() }),
+]);
+
+type SlackThreadRepliesPage = SuccessfulSlackResponse<typeof threadRepliesResponseSchema>;
+
+const permalinkResponseSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), permalink: z.url() }),
+  z.object({ ok: z.literal(false), error: z.string().optional() }),
+]);
+
+const ephemeralResponseSchema = slackResponseSchema.extend({ message_ts: z.string().optional() });
+
 const usersResponseSchema = z.discriminatedUnion('ok', [
   z.object({
     ok: z.literal(true),
@@ -367,6 +400,13 @@ export interface UpdateMessageInput {
   readonly blocks?: SlackBlock[];
 }
 
+export interface SlackThreadMessage {
+  readonly ts: string;
+  readonly userId: string | null;
+  readonly text: string;
+  readonly files: readonly string[];
+}
+
 export class SlackClient {
   private readonly token: string;
   private readonly baseUrl: string;
@@ -416,6 +456,68 @@ export class SlackClient {
     });
     if (!body.ok) throw internal('Slack chat.update did not return a message identity.');
     return { channel: body.channel, ts: body.ts };
+  }
+
+  async postEphemeral(input: {
+    readonly channel: string;
+    readonly user: string;
+    readonly text: string;
+    readonly threadTs?: string;
+  }): Promise<void> {
+    await this.call('chat.postEphemeral', ephemeralResponseSchema, {
+      channel: input.channel,
+      user: input.user,
+      text: input.text,
+      ...(input.threadTs === undefined ? {} : { thread_ts: input.threadTs }),
+    });
+  }
+
+  async conversationReplies(channelId: string, threadTs: string): Promise<SlackThreadMessage[]> {
+    const messages: SlackThreadMessage[] = [];
+    const seenCursors = new Set<string>();
+    let cursor: string | null = null;
+    let pageCount = 0;
+    do {
+      pageCount += 1;
+      if (pageCount > 100) throw internal('Slack thread exceeded the safe page limit.');
+      const page: SlackThreadRepliesPage = await this.callQuery(
+        'conversations.replies',
+        threadRepliesResponseSchema,
+        {
+          channel: channelId,
+          ts: threadTs,
+          limit: '200',
+          ...(cursor === null ? {} : { cursor }),
+        },
+      );
+      messages.push(
+        ...page.messages.map((message) => ({
+          ts: message.ts,
+          userId: message.user ?? null,
+          text: message.text,
+          files: message.files.map((file) => file.title ?? file.name ?? 'Attached file'),
+        })),
+      );
+      const nextCursor: string = page.response_metadata?.next_cursor ?? '';
+      if (!page.has_more || nextCursor.length === 0) return messages;
+      if (seenCursors.has(nextCursor)) throw internal('Slack thread returned a repeated cursor.');
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
+    } while (cursor !== null);
+    return messages;
+  }
+
+  async userInfo(userId: string): Promise<SlackUser | null> {
+    const body = await this.callQuery('users.info', userInfoResponseSchema, { user: userId });
+    return slackUserFromDirectoryMember(body.user);
+  }
+
+  async messagePermalink(channelId: string, messageTs: string): Promise<string | null> {
+    const body = await this.callQuery('chat.getPermalink', permalinkResponseSchema, {
+      channel: channelId,
+      message_ts: messageTs,
+    });
+    return body.permalink;
   }
 
   async unfurl(input: {

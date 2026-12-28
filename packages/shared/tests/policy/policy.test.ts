@@ -61,6 +61,13 @@ describe('permissionsFor', () => {
 });
 
 describe('can', () => {
+  it('allows every workspace role to capture tasks from Slack without portal issue creation', () => {
+    for (const role of ['guest', 'contributor', 'member', 'admin'] as const) {
+      expect(can(principal(role), 'slack:task:capture')).toBe(true);
+      expect(can(principal(role), 'issue:create')).toBe(role === 'admin');
+    }
+  });
+
   it('lets a guest read but not create issues', () => {
     expect(can(principal('guest'), 'issue:read')).toBe(true);
     expect(can(principal('guest'), 'issue:create')).toBe(false);

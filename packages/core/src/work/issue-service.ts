@@ -1062,7 +1062,31 @@ export async function createIssue(
   writeContext?: AgentIssueWriteContext,
   executor?: Transaction,
 ): Promise<CreatedIssue> {
-  assertCan(principal, 'issue:create');
+  return await createIssueWithPermission(principal, input, 'issue:create', writeContext, executor);
+}
+
+export async function createSlackIssue(
+  principal: Principal,
+  input: unknown,
+  executor?: Transaction,
+): Promise<CreatedIssue> {
+  return await createIssueWithPermission(
+    principal,
+    input,
+    'slack:task:capture',
+    undefined,
+    executor,
+  );
+}
+
+async function createIssueWithPermission(
+  principal: Principal,
+  input: unknown,
+  permission: Permission,
+  writeContext: AgentIssueWriteContext | undefined,
+  executor: Transaction | undefined,
+): Promise<CreatedIssue> {
+  assertCan(principal, permission);
   const parsed = issueCreateSchema.parse(input);
 
   const allocationTeam = await requireTeam(principal, parsed.teamId, executor ?? db);
@@ -1071,12 +1095,7 @@ export async function createIssue(
       ? await allocateIssueNumber(db, allocationTeam)
       : undefined;
 
-  const transact = issueWriteTransactionFor(
-    principal,
-    'issue:create',
-    writeContext,
-    executor ?? db,
-  );
+  const transact = issueWriteTransactionFor(principal, permission, writeContext, executor ?? db);
   return await transact(async (tx, principal) => {
     const team = await requireTeam(principal, parsed.teamId, tx);
     const id = newId();

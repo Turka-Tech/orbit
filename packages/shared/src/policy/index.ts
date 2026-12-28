@@ -18,6 +18,7 @@ export const PERMISSIONS = [
   'issue:read',
   'standup:read',
   'issue:create',
+  'slack:task:capture',
   'issue:status:update',
   'issue:update',
   'issue:content:update',
@@ -50,6 +51,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 const GUEST_PERMISSIONS: readonly Permission[] = [
   'analytics:read',
+  'slack:task:capture',
   'issue:read',
   'standup:read',
   'issue:status:update',

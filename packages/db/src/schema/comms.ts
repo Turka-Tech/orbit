@@ -1761,6 +1761,74 @@ export const slackUserMapping = pgTable(
   ],
 );
 
+export const slackChannelProject = pgTable(
+  'slack_channel_project',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    integrationId: text('integration_id')
+      .notNull()
+      .references(() => integration.id, { onDelete: 'cascade' }),
+    channelId: text('channel_id').notNull(),
+    channelName: text('channel_name').notNull(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('slack_channel_project_integration_channel_unique').on(
+      table.integrationId,
+      table.channelId,
+    ),
+    index('slack_channel_project_org_idx').on(table.organizationId),
+  ],
+);
+
+export const slackTaskCapture = pgTable(
+  'slack_task_capture',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    integrationId: text('integration_id')
+      .notNull()
+      .references(() => integration.id, { onDelete: 'cascade' }),
+    slackTeamId: text('slack_team_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    channelName: text('channel_name').notNull(),
+    messageTs: text('message_ts').notNull(),
+    threadTs: text('thread_ts').notNull(),
+    triggerId: text('trigger_id').notNull(),
+    requesterSlackUserId: text('requester_slack_user_id').notNull(),
+    requesterUserId: text('requester_user_id').references(() => user.id, { onDelete: 'set null' }),
+    selectedText: text('selected_text').notNull().default(''),
+    title: text('title').notNull().default(''),
+    mentions: jsonb('mentions').$type<string[]>().notNull().default([]),
+    transcript: text('transcript').notNull().default(''),
+    teamId: text('team_id').references(() => team.id, { onDelete: 'set null' }),
+    status: text('status').notNull().default('pending'),
+    issueId: text('issue_id').references(() => issue.id, { onDelete: 'set null' }),
+    replyStatus: text('reply_status').notNull().default('pending'),
+    replyText: text('reply_text').notNull().default(''),
+    replyBlocks: jsonb('reply_blocks').$type<Record<string, unknown>[]>().notNull().default([]),
+    error: text('error'),
+    claimToken: text('claim_token'),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('slack_task_capture_trigger_unique').on(table.triggerId),
+    index('slack_task_capture_status_idx').on(table.status, table.createdAt),
+    index('slack_task_capture_reply_idx').on(table.replyStatus, table.createdAt),
+  ],
+);
+
 export const webhook = pgTable(
   'webhook',
   {

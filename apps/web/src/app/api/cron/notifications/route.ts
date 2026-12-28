@@ -17,6 +17,7 @@ import { emailConfigured } from '@orbit/shared/utils';
 import { publish } from '@/lib/api/publish.ts';
 import { githubAppConfig } from '@/lib/env.ts';
 import { slackIntegrationEnabled } from '@/lib/integrations/slack-capability.ts';
+import { deliverPendingSlackTaskCaptures } from '@/lib/integrations/slack-task-capture.ts';
 
 export const maxDuration = 300;
 
@@ -54,7 +55,7 @@ export async function GET(request: Request): Promise<Response> {
   const github = githubAppConfig();
   const githubConfigured = github.appId.length > 0 && github.privateKey.length > 0;
   const providersEnabled = process.env['NOTIFICATION_PROVIDERS_PAUSED'] !== 'true';
-  const [githubResult, slackDms, slackChannels, emails, pushes, weekly, snoozes] =
+  const [githubResult, slackDms, slackChannels, emails, pushes, weekly, snoozes, slackTasks] =
     await Promise.all([
       githubConfigured
         ? reconcilePendingGithubWork(db, {
@@ -79,6 +80,9 @@ export async function GET(request: Request): Promise<Response> {
         ? deliverWeeklyReports()
         : Promise.resolve({ delivered: 0, failed: 0 }),
       wakeDueNotificationConversations(db, { limit: 100 }),
+      slackIntegrationEnabled()
+        ? deliverPendingSlackTaskCaptures(50)
+        : Promise.resolve({ processed: 0, replied: 0 }),
     ]);
   const { actions: githubActions, ...githubCounts } = githubResult;
   const wakeActions = await notificationConversationActions(db, snoozes.changes, {
@@ -91,6 +95,7 @@ export async function GET(request: Request): Promise<Response> {
     delivered: slackDms + slackChannels + emails + pushes + weekly.delivered,
     providers: { slackDms, slackChannels, emails, pushes },
     weekly,
+    slackTasks,
     snoozes: { woken: snoozes.woken, stale: snoozes.stale },
     github: { configured: githubConfigured, ...githubCounts },
   });

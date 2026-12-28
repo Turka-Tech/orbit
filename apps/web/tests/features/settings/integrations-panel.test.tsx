@@ -257,7 +257,9 @@ describe('IntegrationsPanel', () => {
     const user = userEvent.setup();
     renderPanel(CONNECTED_WITH_SLACK_TOKEN, true);
 
-    expect(screen.getByText('1 of 2 workspace members matched by email.')).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 of 2 workspace members matched by email for notifications/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sync Slack members' }));
 
     await waitFor(() => {

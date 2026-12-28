@@ -151,7 +151,7 @@ beforeEach(async () => {
   process.env['BETTER_AUTH_SECRET'] = SECRET;
   await resetDatabase();
   workspace = await createWorkspace('Mcpwrites');
-  owner = await addMember(workspace, 'member', { name: 'Agent owner' });
+  owner = await addMember(workspace, 'admin', { name: 'Agent owner' });
 });
 
 afterEach(async () => {

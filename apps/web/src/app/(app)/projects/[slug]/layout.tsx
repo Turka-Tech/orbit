@@ -10,6 +10,7 @@ import { findProjectDetail } from '@/features/projects/data.ts';
 import { DuplicateProjectDialog } from '@/features/projects/duplicate-project-dialog.tsx';
 import { HealthChip, STATUS_LABELS } from '@/features/projects/health-chip.tsx';
 import { ProjectFields } from '@/features/projects/project-fields.tsx';
+import { ProjectLayoutFrame } from '@/features/projects/project-layout-frame.tsx';
 import { ProjectTabs } from '@/features/projects/project-tabs.tsx';
 import { pageContext } from '@/lib/api/handler.ts';
 import { pageMetadata } from '@/lib/page-metadata.ts';
@@ -44,45 +45,44 @@ export default async function ProjectLayout({ params, children }: LayoutProps) {
   const chartMax = Math.max(1, ...series.map((point) => point.scope));
 
   return (
-    <div className="flex flex-col gap-6 px-6 py-6">
-      <header className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-semibold text-text text-xl">{summary.name}</h1>
-          <HealthChip health={summary.health} />
-          <Badge tone="outline">{STATUS_LABELS[summary.status]}</Badge>
-          <div className="ml-auto">
-            <DuplicateProjectDialog
-              projectId={summary.id}
-              projectName={summary.name}
-              canManage={can(principal, 'project:manage')}
-            />
+    <ProjectLayoutFrame
+      header={
+        <header className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-semibold text-text text-xl">{summary.name}</h1>
+            <HealthChip health={summary.health} />
+            <Badge tone="outline">{STATUS_LABELS[summary.status]}</Badge>
+            <div className="ml-auto">
+              <DuplicateProjectDialog
+                projectId={summary.id}
+                projectName={summary.name}
+                canManage={can(principal, 'project:manage')}
+              />
+            </div>
           </div>
-        </div>
-        {summary.summary.length === 0 ? null : (
-          <p className="max-w-2xl text-muted text-sm">{summary.summary}</p>
-        )}
-        <ProjectFields
-          projectId={summary.id}
-          lead={summary.lead}
-          startDate={detail.startDate}
-          targetDate={summary.targetDate}
-          status={summary.status}
-          teamIds={detail.teams.map((team) => team.id)}
-          members={members.map((entry) => ({
-            id: entry.user.id,
-            name: entry.user.name,
-            image: entry.user.image,
-          }))}
-          teams={teams.map((team) => ({ id: team.id, key: team.key, name: team.name }))}
-          canManage={can(principal, 'project:manage')}
-          progress={<Donut completed={progress.completed} scope={progress.scope} />}
-        />
-        <ProjectTabs slug={slug} />
-      </header>
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-6">{children}</div>
-
+          {summary.summary.length === 0 ? null : (
+            <p className="max-w-2xl text-muted text-sm">{summary.summary}</p>
+          )}
+          <ProjectFields
+            projectId={summary.id}
+            lead={summary.lead}
+            startDate={detail.startDate}
+            targetDate={summary.targetDate}
+            status={summary.status}
+            teamIds={detail.teams.map((team) => team.id)}
+            members={members.map((entry) => ({
+              id: entry.user.id,
+              name: entry.user.name,
+              image: entry.user.image,
+            }))}
+            teams={teams.map((team) => ({ id: team.id, key: team.key, name: team.name }))}
+            canManage={can(principal, 'project:manage')}
+            progress={<Donut completed={progress.completed} scope={progress.scope} />}
+          />
+          <ProjectTabs slug={slug} />
+        </header>
+      }
+      aside={
         <aside className="flex flex-col gap-4 rounded-lg border border-border p-4">
           <div className="grid grid-cols-4 gap-2 text-center">
             <div className="flex flex-col">
@@ -128,7 +128,9 @@ export default async function ProjectLayout({ params, children }: LayoutProps) {
             />
           )}
         </aside>
-      </div>
-    </div>
+      }
+    >
+      {children}
+    </ProjectLayoutFrame>
   );
 }

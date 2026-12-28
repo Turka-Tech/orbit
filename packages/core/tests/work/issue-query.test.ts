@@ -336,7 +336,7 @@ describe('standup work types and agents', () => {
   });
 
   it('includes agent creators, assignees, reviewers, commenters, reactions and activity only in the current workspace', async () => {
-    const agent = await addMember(workspace, 'member', { teamIds: [workspace.teamId] });
+    const agent = await addMember(workspace, 'admin', { teamIds: [workspace.teamId] });
     await db
       .update(schema.member)
       .set({ isAgent: true })

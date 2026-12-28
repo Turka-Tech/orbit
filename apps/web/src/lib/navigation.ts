@@ -27,6 +27,12 @@ export interface ShellTeam {
   readonly openIssues?: number | undefined;
 }
 
+export interface ShellProject {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+}
+
 export interface ShellWorkspace {
   readonly id: string;
   readonly name: string;
@@ -55,6 +61,7 @@ export interface NavSection {
 }
 
 const TEAM_SECTION_PREFIX = 'team-';
+const PROJECT_SECTION_PREFIX = 'project-';
 
 const WORKSPACE_LINKS: readonly NavLink[] = [
   { href: '/projects', label: 'Projects', icon: FolderKanban, binding: 'g p' },
@@ -85,7 +92,15 @@ function teamLinks(key: string, openIssues?: number): NavLink[] {
   ];
 }
 
-export function buildNavigation(teams: readonly ShellTeam[], inboxCount = 0): NavSection[] {
+function projectLinks(slug: string): NavLink[] {
+  return [{ href: `/projects/${slug}/issues`, label: 'Issues', icon: CircleDot }];
+}
+
+export function buildNavigation(
+  teams: readonly ShellTeam[],
+  inboxCount = 0,
+  projects: readonly ShellProject[] = [],
+): NavSection[] {
   return [
     {
       id: 'personal',
@@ -96,6 +111,11 @@ export function buildNavigation(teams: readonly ShellTeam[], inboxCount = 0): Na
       title: 'Workspace',
       links: WORKSPACE_LINKS,
     },
+    ...projects.map((project) => ({
+      id: `${PROJECT_SECTION_PREFIX}${project.id}`,
+      title: project.name,
+      links: projectLinks(project.slug),
+    })),
     ...teams.map((team) => ({
       id: `${TEAM_SECTION_PREFIX}${team.id}`,
       title: team.name,
@@ -120,15 +140,28 @@ export interface NavTeamNode {
   readonly children: readonly NavLink[];
 }
 
+export interface NavProjectNode {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly href: string;
+  readonly children: readonly NavLink[];
+}
+
 export interface SidebarNav {
   readonly personal: readonly NavLink[];
   readonly workspace: NavGroup;
+  readonly projects: readonly NavProjectNode[];
   readonly teams: readonly NavTeamNode[];
 }
 
 const DEFAULT_TEAM_COLOR = '#5A63C8';
 
-export function buildSidebarNav(teams: readonly ShellTeam[], inboxCount = 0): SidebarNav {
+export function buildSidebarNav(
+  teams: readonly ShellTeam[],
+  inboxCount = 0,
+  projects: readonly ShellProject[] = [],
+): SidebarNav {
   return {
     personal: personalLinks(inboxCount),
     workspace: {
@@ -136,6 +169,16 @@ export function buildSidebarNav(teams: readonly ShellTeam[], inboxCount = 0): Si
       title: 'Workspace',
       links: WORKSPACE_LINKS,
     },
+    projects: projects.map((project) => {
+      const href = `/projects/${project.slug}/issues`;
+      return {
+        id: project.id,
+        slug: project.slug,
+        name: project.name,
+        href,
+        children: projectLinks(project.slug),
+      };
+    }),
     teams: teams.map((team) => {
       const key = team.key.toLowerCase();
       return {
@@ -178,6 +221,9 @@ export interface CommandContext {
 }
 
 function surfaceLabel(section: NavSection, link: NavLink): string {
+  if (section.id.startsWith(PROJECT_SECTION_PREFIX) && section.title !== undefined) {
+    return `Go to ${section.title} ${link.label.toLowerCase()}`;
+  }
   if (!section.id.startsWith(TEAM_SECTION_PREFIX) || section.title === undefined) {
     return `Go to ${link.label}`;
   }

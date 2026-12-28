@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'bun:test';
-import type { CommandContext, NavLink, ShellTeam } from '@/lib/navigation.ts';
+import type { CommandContext, NavLink, ShellProject, ShellTeam } from '@/lib/navigation.ts';
 import { buildCommands, buildNavigation, buildSidebarNav } from '@/lib/navigation.ts';
 
 const TEAMS: readonly ShellTeam[] = [
   { id: 'team_1', key: 'ENG', name: 'Engineering', openIssues: 4 },
+];
+
+const PROJECTS: readonly ShellProject[] = [
+  { id: 'project_1', slug: 'umami', name: 'Umami' },
+  { id: 'project_2', slug: 'wss', name: 'WSS' },
 ];
 
 function shape(links: readonly NavLink[]): { href: string; binding?: string }[] {
@@ -14,7 +19,7 @@ function shape(links: readonly NavLink[]): { href: string; binding?: string }[] 
 }
 
 function sectionLinks(id: string): readonly NavLink[] {
-  const section = buildNavigation(TEAMS, 2).find((entry) => entry.id === id);
+  const section = buildNavigation(TEAMS, 2, PROJECTS).find((entry) => entry.id === id);
   if (section === undefined) throw new Error(`no ${id} section`);
   return section.links;
 }
@@ -34,6 +39,14 @@ describe('the command palette and the sidebar read the same navigation', () => {
     const fromSections = sectionLinks('team-team_1');
     const fromSidebar = buildSidebarNav(TEAMS, 2).teams[0]?.children ?? [];
 
+    expect(shape(fromSections)).toEqual(shape(fromSidebar));
+  });
+
+  it('offers project issues under each project in the sidebar and command palette', () => {
+    const fromSections = sectionLinks('project-project_1');
+    const fromSidebar = buildSidebarNav(TEAMS, 2, PROJECTS).projects[0]?.children ?? [];
+
+    expect(shape(fromSections)).toEqual([{ href: '/projects/umami/issues' }]);
     expect(shape(fromSections)).toEqual(shape(fromSidebar));
   });
 });

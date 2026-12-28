@@ -250,7 +250,13 @@ describe('parent and cycle lock ordering', () => {
     const parent = await issue('Visible parent');
     const child = await issue('Hidden child', { teamId: hidden.team.id, parentId: parent.id });
     await expect(getIssue(member.principal, child.id)).rejects.toMatchObject({ code: 'not_found' });
-    await deleteIssue(member.principal, parent.id);
+    await expect(deleteIssue(member.principal, parent.id)).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    expect(await db.select().from(schema.issue).where(eq(schema.issue.id, parent.id))).toHaveLength(
+      1,
+    );
+    await deleteIssue(workspace.admin, parent.id);
     expect(await db.select().from(schema.issue).where(eq(schema.issue.id, parent.id))).toHaveLength(
       0,
     );

@@ -1198,7 +1198,11 @@ describe('Board card keyboard boundaries', () => {
         scope === 'team' ? { teamId: 'team_2' } : { projectId: 'project_1' },
       );
       fireEvent.click(screen.getByRole('button', { name: 'Create an issue in In Progress' }));
-      expect(openQuickCreate).toHaveBeenCalledWith(other.teamId, other.id);
+      if (scope === 'project') {
+        expect(openQuickCreate).toHaveBeenCalledWith(other.teamId, other.id, 'project_1');
+      } else {
+        expect(openQuickCreate).toHaveBeenCalledWith(other.teamId, other.id);
+      }
     } finally {
       workspace = previous;
     }

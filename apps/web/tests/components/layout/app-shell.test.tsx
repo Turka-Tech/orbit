@@ -39,6 +39,7 @@ function renderShell(panel?: ReactNode) {
           workspaces={[WORKSPACE]}
           user={USER}
           teams={TEAMS}
+          projects={[]}
           breadcrumbs={[{ label: 'Noveum' }, { label: 'Inbox' }]}
           {...(panel === undefined ? {} : { panel })}
         >

@@ -112,7 +112,7 @@ describe('state, priority, creator and project conditions', () => {
   });
 
   it('filters by creator', async () => {
-    const other = await addMember(workspace, 'member', { name: 'Other' });
+    const other = await addMember(workspace, 'admin', { name: 'Other' });
     await newIssue('By admin');
     await createIssue(other.principal, { teamId: workspace.teamId, title: 'By other' });
 

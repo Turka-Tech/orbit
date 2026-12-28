@@ -1282,6 +1282,18 @@ export function Board({
     useWorkspace();
   const [creationGroup, setCreationGroup] = useState<IssueGroup | null>(null);
   const scope = creationScope ?? columnSource?.scope;
+  const openQuickCreateInScope = (teamId?: string, stateId?: string) => {
+    const projectId = scope?.['projectId'];
+    if (projectId !== undefined) {
+      openQuickCreate(teamId, stateId, projectId);
+      return;
+    }
+    if (stateId !== undefined) {
+      openQuickCreate(teamId, stateId);
+      return;
+    }
+    openQuickCreate(teamId);
+  };
   const creationOptions =
     creationGroup === null ? [] : creationStates(creationGroup.id, stateById, projects, scope);
   const queryClient = useQueryClient();
@@ -2249,13 +2261,13 @@ export function Board({
           pendingIssueIds={pendingIds}
           onCreate={() => {
             if (groupBy !== 'state') {
-              openQuickCreate(scope?.['teamId']);
+              openQuickCreateInScope(scope?.['teamId']);
               return;
             }
             const options = creationStates(group.id, stateById, projects, scope);
             const state = options[0];
             if (options.length === 1 && state !== undefined) {
-              openQuickCreate(state.teamId, state.id);
+              openQuickCreateInScope(state.teamId, state.id);
             } else {
               setCreationGroup(group);
             }
@@ -2292,7 +2304,7 @@ export function Board({
                 variant="secondary"
                 onClick={() => {
                   setCreationGroup(null);
-                  openQuickCreate(state.teamId, state.id);
+                  openQuickCreateInScope(state.teamId, state.id);
                 }}
               >
                 {teams.find((team) => team.id === state.teamId)?.name ?? state.teamId}

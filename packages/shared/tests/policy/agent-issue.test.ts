@@ -20,6 +20,13 @@ describe('Agent Issue write policy', () => {
     ).toThrow();
     expect(() =>
       assertAgentIssueWrite(principal, 'orbit.read orbit.write', 'issue:create'),
+    ).toThrow();
+    expect(() =>
+      assertAgentIssueWrite(
+        { ...principal, role: 'admin' },
+        'orbit.read orbit.write',
+        'issue:create',
+      ),
     ).not.toThrow();
   });
 });

@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { breadcrumbsFor } from '@/lib/breadcrumbs.ts';
-import type { ShellTeam, ShellUser, ShellWorkspace } from '@/lib/navigation.ts';
+import type { ShellProject, ShellTeam, ShellUser, ShellWorkspace } from '@/lib/navigation.ts';
 import { AppShell } from './app-shell.tsx';
 
 export interface WorkspaceShellProps {
@@ -11,6 +11,7 @@ export interface WorkspaceShellProps {
   readonly workspaces: readonly ShellWorkspace[];
   readonly user: ShellUser;
   readonly teams: readonly ShellTeam[];
+  readonly projects: readonly ShellProject[];
   readonly children: ReactNode;
 }
 
@@ -19,6 +20,7 @@ export function WorkspaceShell({
   workspaces,
   user,
   teams,
+  projects,
   children,
 }: WorkspaceShellProps) {
   const pathname = usePathname();
@@ -28,6 +30,7 @@ export function WorkspaceShell({
       workspaces={workspaces}
       user={user}
       teams={teams}
+      projects={projects}
       breadcrumbs={breadcrumbsFor(pathname, workspace.name)}
     >
       {children}

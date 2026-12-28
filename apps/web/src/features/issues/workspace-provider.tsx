@@ -49,7 +49,7 @@ export interface WorkspaceData {
   readonly stateById: ReadonlyMap<string, WorkflowState>;
   readonly labelById: ReadonlyMap<string, Label>;
   readonly memberById: ReadonlyMap<string, Member>;
-  readonly openQuickCreate: (teamId?: string, stateId?: string) => void;
+  readonly openQuickCreate: (teamId?: string, stateId?: string, projectId?: string) => void;
 }
 
 const EMPTY_MAP = new Map<string, never>();
@@ -113,7 +113,7 @@ export function teamKeyFromPath(pathname: string): string | null {
 
 export function workspaceFrom(
   data: Bootstrap | undefined,
-  openQuickCreate: (teamId?: string, stateId?: string) => void,
+  openQuickCreate: (teamId?: string, stateId?: string, projectId?: string) => void,
   now = Date.now(),
 ): WorkspaceData {
   const states = data?.states ?? [];
@@ -148,6 +148,7 @@ export function IssueWorkspaceProvider({ children }: { children: ReactNode }) {
   }, [pathname]);
   const [createTeamId, setCreateTeamId] = useState<string | null>(null);
   const [createStateId, setCreateStateId] = useState<string | null>(null);
+  const [createProjectId, setCreateProjectId] = useState<string | null>(null);
   const [createAssigneeId, setCreateAssigneeId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   useIssuePropertyUndo();
@@ -169,10 +170,11 @@ export function IssueWorkspaceProvider({ children }: { children: ReactNode }) {
   const routeTeamId = data?.teams.find((team) => team.key === routeTeamKey)?.id ?? null;
 
   const openQuickCreate = useCallback(
-    (teamId?: string, stateId?: string) => {
+    (teamId?: string, stateId?: string, projectId?: string) => {
       if (!canCreate) return;
       setCreateTeamId(teamId ?? null);
       setCreateStateId(stateId ?? null);
+      setCreateProjectId(projectId ?? null);
       const person =
         pathnameRef.current === '/standup'
           ? new URLSearchParams(window.location.search).get('person')
@@ -202,6 +204,7 @@ export function IssueWorkspaceProvider({ children }: { children: ReactNode }) {
           open={createOpen && canCreate}
           onOpenChange={setCreateOpen}
           defaultTeamId={createTeamId ?? routeTeamId}
+          defaultProjectId={createProjectId}
           defaultStateId={createStateId}
           defaultAssigneeId={createAssigneeId}
         />

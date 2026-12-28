@@ -7,11 +7,69 @@ import { ScrollArea } from '@/components/ui/scroll-area.tsx';
 import { Tooltip } from '@/components/ui/tooltip.tsx';
 import { cn } from '@/lib/cn.ts';
 import type { NavLink, ShellUser, ShellWorkspace, SidebarNav } from '@/lib/navigation.ts';
-import { useSidebarDisclosure } from '@/lib/use-sidebar-disclosure.ts';
+import { type SidebarDisclosure, useSidebarDisclosure } from '@/lib/use-sidebar-disclosure.ts';
 import { NavItem } from './nav-item.tsx';
+import { SidebarProject } from './sidebar-project.tsx';
 import { SidebarSection } from './sidebar-section.tsx';
 import { SidebarTeam } from './sidebar-team.tsx';
 import { WorkspaceSwitcher } from './workspace-switcher.tsx';
+
+interface ProjectNavigationProps {
+  readonly projects: SidebarNav['projects'];
+  readonly collapsed: boolean;
+  readonly touch: boolean;
+  readonly pathname: string;
+  readonly disclosure: SidebarDisclosure;
+  readonly onNavigate: (() => void) | null;
+}
+
+function ProjectNavigation({
+  projects,
+  collapsed,
+  touch,
+  pathname,
+  disclosure,
+  onNavigate,
+}: ProjectNavigationProps) {
+  if (projects.length === 0) return null;
+
+  const currentProject = pathname.startsWith('/projects/')
+    ? (pathname.split('/')[2] ?? null)
+    : null;
+  const items = projects.map((project) => {
+    const fallbackOpen = project.slug === currentProject;
+    return (
+      <SidebarProject
+        key={project.id}
+        project={project}
+        collapsed={collapsed}
+        touch={touch}
+        open={disclosure.isOpen(`project:${project.id}`, fallbackOpen)}
+        onToggle={() => disclosure.toggle(`project:${project.id}`, fallbackOpen)}
+        onNavigate={onNavigate}
+      />
+    );
+  });
+
+  if (collapsed) {
+    return (
+      <>
+        <div className="my-1 h-px bg-border" aria-hidden="true" />
+        {items}
+      </>
+    );
+  }
+
+  return (
+    <SidebarSection
+      title="Projects"
+      open={disclosure.isOpen('section:projects', true)}
+      onToggle={() => disclosure.toggle('section:projects', true)}
+    >
+      {items}
+    </SidebarSection>
+  );
+}
 
 export interface SidebarProps {
   readonly workspace: ShellWorkspace;
@@ -140,6 +198,14 @@ export function Sidebar({
             {nav.personal.map(renderLink)}
             <div className="my-1 h-px bg-border" aria-hidden="true" />
             {nav.workspace.links.map(renderLink)}
+            <ProjectNavigation
+              projects={nav.projects}
+              collapsed
+              touch={touch}
+              pathname={pathname}
+              disclosure={disclosure}
+              onNavigate={onNavigate}
+            />
             {teams.length > 0 ? (
               <>
                 <div className="my-1 h-px bg-border" aria-hidden="true" />
@@ -161,6 +227,15 @@ export function Sidebar({
             >
               {nav.workspace.links.map(renderLink)}
             </SidebarSection>
+
+            <ProjectNavigation
+              projects={nav.projects}
+              collapsed={false}
+              touch={touch}
+              pathname={pathname}
+              disclosure={disclosure}
+              onNavigate={onNavigate}
+            />
 
             {teams.length > 0 ? (
               <SidebarSection

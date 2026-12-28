@@ -7,8 +7,9 @@ Orbit task, how setup works, and where the flow lives in the code.
 
 In Slack, a user can open a message's menu and choose **Create Orbit task**, or
 reply in an existing thread with `@Orbit create task`. The menu captures the
-selected message and its thread. The mention command captures the thread's root
-message and replies, excluding the command itself. Orbit uses the Slack
+selected message. The mention command uses the most recent human message sent
+before the command, excluding the command itself. The task description contains
+only that target message and a link to its Slack thread. Orbit uses the Slack
 channel's project and the creator's first accessible team by default. It asks
 for a title only when it cannot infer one, then replies with the result in that
 thread. Standard Slack emoji shortcodes become Unicode emoji in task titles and
@@ -309,7 +310,7 @@ Keep the ngrok tunnel running while testing. Slack cannot reach
 11. Check the reply in the original message's thread. A success reply has
     **Copy URL** and **View task**. A failure should also produce a thread
     reply. Open the task and check its channel-named project, team, initial
-    status, creator, assignee, and formatted Slack transcript.
+   status, creator, assignee, selected-message formatting, and source link.
 
 When a temporary ngrok hostname changes, update both Orbit URL variables,
 restart Orbit, and update all three Slack URLs. Recheck the Events API
@@ -382,19 +383,20 @@ of Git and shell history.
    looks for an active human Orbit workspace member with the same verified
    email. If no account matches, Orbit saves a failed capture and replies in the
    source thread with instructions to sign in and verify the matching email.
-4. **Orbit checks team access and the title.** With one accessible team and a
-   usable title, Orbit creates the task directly using the first accessible
-   team. A title suggestion comes from the root message, with mentions and Slack
-   links removed. If the title is empty, Orbit replies in the thread with an
+4. **Orbit checks team access and the title.** With at least one accessible
+   team and a usable title, Orbit creates the task directly using the first accessible
+   team. A title suggestion comes from the selected message, with mentions and
+   Slack links removed. If the title is empty, Orbit replies in the thread with an
    **Add task title** button. Clicking it opens the form. The first accessible
    team is selected by default, and other accessible teams are available when
    there is more than one.
 5. **The user completes the form if shown.** The form asks for a task title and,
    when needed, a team. Closing the form cancels capture and creates no task.
-6. **Orbit reads the thread.** Orbit loads the thread's messages, authors, and
-   attachment names. It excludes the `@Orbit create task` command and adds the
-   root message if Slack's thread response did not include it. Orbit also tries
-   to add a link to the root Slack message.
+6. **Orbit reads the target message.** The message-menu action uses its selected
+   message. The thread command uses the most recent human message sent before
+   the command. Orbit adds only that message and its attachments to the task
+   description, then adds a link to the Slack thread for the rest of the
+   conversation.
 7. **Orbit determines the assignee.** Mentions in the selected message are
    checked in order. Orbit assigns the first mentioned person who maps to an
    active Orbit member with access to the selected team. Orbit currently
@@ -422,6 +424,7 @@ of Git and shell history.
 | Gourav mentions Snehal and Komel, and both have access to the selected team. | Orbit uses the first eligible mention because Orbit has one assignee field. | Snehal is assignee. The thread reply explains that only one assignee was selected. |
 | Gourav mentions a Slack user who is not an active Orbit member. | Orbit still creates the task. | The task is unassigned, and the thread reply names the assignment problem when possible. |
 | Maya can access Web Platform and API Platform. The message has a clear title. | Orbit creates the task directly in her first team, Web Platform. | Maya is the creator and default assignee. The channel project is `payments-issues`. |
+| In a thread, Gourav posts “Add sorting to the issue list,” then replies `@Orbit create task`. | Orbit uses “Add sorting to the issue list” as the target message. | The description contains that message and a link to the thread, not the full thread transcript. |
 | The selected message contains only a mention or text that produces no title. Maya has one team. | Orbit replies that it could not find a title and shows **Add task title**. | Maya enters a title. Orbit creates the task in her only team. |
 | Gourav has not signed in to Orbit or has not verified the Slack-matching email. | Orbit cannot safely identify the task creator. | No task is created. Orbit replies in the Slack thread with the sign-in and email requirement. |
 | The task saves, but Slack is temporarily unavailable when Orbit tries to reply. | The task stays created and its reply stays pending. | The scheduled notification worker retries the thread reply. It does not recreate the task. |

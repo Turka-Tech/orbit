@@ -200,15 +200,16 @@ OAuth.
 ### Create a task from a Slack message
 
 Orbit supports Slack's **Create Orbit task** message shortcut and the
-`@Orbit create task` thread command. The selected message and its full thread,
-or the root message and replies for the thread command, become the task
-description. Standard Slack emoji shortcodes become Unicode emoji in task titles
-and descriptions. The command reply itself is excluded. Orbit uses the channel name as
-the project name and creates or reuses that project when the first task is
-saved. Orbit uses the creator's first accessible team by default, even when
-they belong to multiple teams. If Orbit cannot infer a title, it asks for one
-in a form and lists accessible teams with the first selected. The task starts
-in the selected team's initial workflow state, usually Triage.
+`@Orbit create task` thread command. The menu action uses the selected message.
+The thread command uses the most recent human message before the command. Orbit
+puts only that message in the task description and adds a link to its Slack
+thread. Standard Slack emoji shortcodes become Unicode emoji in task titles and
+descriptions. Orbit uses the channel name as the project name and creates or
+reuses that project when the first task is saved. Orbit uses the creator's first
+accessible team by default, even when they belong to multiple teams. If Orbit
+cannot infer a title, it asks for one in a form and lists accessible teams with
+the first selected. The task starts in the selected team's initial workflow
+state, usually Triage.
 
 Orbit assigns the task to the first mentioned Slack user who has a verified
 Orbit account and access to the selected team. Orbit supports one assignee. If

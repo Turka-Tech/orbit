@@ -353,12 +353,20 @@ export async function handleSlackAppMention(
 
   const threadTs = event.thread_ts;
   const messages = await workspace.client.conversationReplies(event.channel, threadTs);
-  const rootMessage = messages.find((message) => message.ts === threadTs);
-  if (rootMessage === undefined) {
+  const targetMessage = messages
+    .filter(
+      (message) =>
+        message.ts < event.ts &&
+        message.userId !== null &&
+        message.isBot !== true &&
+        !isSlackCreateTaskCommand(message.text),
+    )
+    .at(-1);
+  if (targetMessage === undefined) {
     await workspace.client.postMessage({
       channel: event.channel,
       threadTs,
-      text: 'Orbit could not read that thread. Check that Orbit is added to the channel, then try again.',
+      text: 'Orbit could not find a message to turn into a task. Post the task message in this thread, then mention Orbit and say “create task”.',
       unfurlLinks: false,
     });
     return;
@@ -376,17 +384,16 @@ export async function handleSlackAppMention(
   } catch {
     requesterUserId = null;
   }
-  const contextMessages = messages.filter((message) => !isSlackCreateTaskCommand(message.text));
   const source: SlackTaskCaptureSource = {
     slackTeamId: input.slackTeamId,
     channelId: event.channel,
     channelName: await slackChannelName(workspace.client, event.channel),
-    messageTs: threadTs,
+    messageTs: targetMessage.ts,
     threadTs,
     triggerId: input.eventId,
     requesterSlackUserId: event.user,
-    selectedText: rootMessage.text,
-    mentions: contextMessages.flatMap((message) => mentionsIn(message.text)),
+    selectedText: targetMessage.text,
+    mentions: mentionsIn(targetMessage.text),
   };
   await startSlackTaskCapture({
     source,
@@ -764,50 +771,37 @@ async function captureDescription(
   capture: typeof schema.slackTaskCapture.$inferSelect,
   client: SlackClientInstance,
 ): Promise<string> {
-  const messages = (await client.conversationReplies(capture.channelId, capture.threadTs)).filter(
-    (message) => !isSlackCreateTaskCommand(message.text),
-  );
-  if (
-    capture.selectedText.length > 0 &&
-    !messages.some((message) => message.ts === capture.messageTs)
-  ) {
-    messages.unshift({
-      ts: capture.messageTs,
-      userId: capture.requesterSlackUserId,
-      text: capture.selectedText,
-      files: [],
-    });
-  }
+  const threadMessages = await client.conversationReplies(capture.channelId, capture.threadTs);
+  const message = threadMessages.find((item) => item.ts === capture.messageTs) ?? {
+    ts: capture.messageTs,
+    userId: capture.requesterSlackUserId,
+    text: capture.selectedText,
+    files: [],
+  };
   const userIds = new Set<string>();
-  for (const message of messages) {
-    if (message.userId !== null) userIds.add(message.userId);
-    for (const mentionId of mentionsIn(message.text)) userIds.add(mentionId);
-  }
+  if (message.userId !== null) userIds.add(message.userId);
+  for (const mentionId of mentionsIn(message.text)) userIds.add(mentionId);
   const userNames = await slackDisplayNames(client, [...userIds]);
   const permalink = await client
     .messagePermalink(capture.channelId, capture.messageTs)
     .catch(() => null);
-  const transcript = messages
-    .map((message) => {
-      const author =
-        message.userId === null
-          ? 'Unknown Slack user'
-          : (userNames.get(message.userId) ?? 'Slack member');
-      const files = message.files.map((name) => `- Attachment: ${name}`).join('\n');
-      const content = [slackMessageMarkdown(message.text, userNames), files]
-        .filter((value) => value.length > 0)
-        .join('\n\n');
-      return `**${author}**\n\n${content}`;
-    })
+  const author =
+    message.userId === null
+      ? 'Unknown Slack user'
+      : (userNames.get(message.userId) ?? 'Slack member');
+  const files = message.files.map((name) => `- Attachment: ${name}`).join('\n');
+  const content = [slackMessageMarkdown(message.text, userNames), files]
+    .filter((value) => value.length > 0)
     .join('\n\n');
-  if (transcript.length > 490000) {
-    throw new Error('The Slack thread is too large to add to one Orbit task.');
-  }
-  return [
-    ...(permalink === null ? [] : [`[Open original Slack message](${permalink})`]),
-    '### Slack thread',
-    transcript,
+  const description = [
+    ...(permalink === null ? [] : [`[Open original Slack thread](${permalink})`]),
+    '### Slack message',
+    `**${author}**${content.length === 0 ? '' : `\n\n${content}`}`,
   ].join('\n\n');
+  if (description.length > 490000) {
+    throw new Error('The selected Slack message is too large to add to one Orbit task.');
+  }
+  return description;
 }
 
 function slackMessageMarkdown(text: string, userNames: ReadonlyMap<string, string>): string {

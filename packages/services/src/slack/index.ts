@@ -211,6 +211,8 @@ const threadRepliesResponseSchema = z.discriminatedUnion('ok', [
       z.object({
         ts: z.string().min(1),
         user: z.string().optional(),
+        bot_id: z.string().nullable().optional(),
+        subtype: z.string().nullable().optional(),
         text: z.string().default(''),
         files: z
           .array(z.object({ name: z.string().optional(), title: z.string().optional() }))
@@ -403,6 +405,7 @@ export interface UpdateMessageInput {
 export interface SlackThreadMessage {
   readonly ts: string;
   readonly userId: string | null;
+  readonly isBot?: boolean;
   readonly text: string;
   readonly files: readonly string[];
 }
@@ -494,6 +497,10 @@ export class SlackClient {
         ...page.messages.map((message) => ({
           ts: message.ts,
           userId: message.user ?? null,
+          ...((message.bot_id !== null && message.bot_id !== undefined) ||
+          message.subtype === 'bot_message'
+            ? { isBot: true }
+            : {}),
           text: message.text,
           files: message.files.map((file) => file.title ?? file.name ?? 'Attached file'),
         })),

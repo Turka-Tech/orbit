@@ -72,6 +72,8 @@ type SlackInteraction = z.infer<typeof slackInteractionSchema>;
 type SlackClientInstance = InstanceType<typeof SlackClient>;
 const UNRECOGNIZED_SLACK_APP_MENTION_REPLY =
   'Sorry, that command wasn’t recognized. To create an Orbit task from a Slack message, reply in its thread with `@Orbit create task`, or open the message menu and choose *Create Orbit task*.';
+const SLACK_ACCOUNT_LINK_FAILURE_MESSAGE =
+  "I couldn't match your Slack account to a verified Orbit account. Sign in to Orbit with the same email address you use in Slack, verify it if prompted, then run '@Orbit create task' again in this thread.";
 
 interface SlackTaskCaptureSource {
   readonly slackTeamId: string;
@@ -83,6 +85,11 @@ interface SlackTaskCaptureSource {
   readonly requesterSlackUserId: string;
   readonly selectedText: string;
   readonly mentions: readonly string[];
+}
+
+interface SlackTaskFailureReply {
+  readonly text: string;
+  readonly blocks: Record<string, unknown>[];
 }
 
 interface SlackWorkspaceContext {
@@ -155,6 +162,32 @@ function failureBlocks(message: string): Record<string, unknown>[] {
   ];
 }
 
+function accountLinkFailureReply(appUrl: string): SlackTaskFailureReply {
+  const loginUrl = new URL('/login', appUrl).toString();
+  return {
+    text: `Task not created yet. ${SLACK_ACCOUNT_LINK_FAILURE_MESSAGE}`,
+    blocks: [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `:warning: *Task not created yet*\n${SLACK_ACCOUNT_LINK_FAILURE_MESSAGE}`,
+        },
+      },
+      {
+        type: 'actions',
+        elements: [
+          {
+            type: 'button',
+            text: { type: 'plain_text', text: 'Sign in to Orbit' },
+            url: loginUrl,
+          },
+        ],
+      },
+    ],
+  };
+}
+
 async function saveFailure(
   captureId: string,
   message: string,
@@ -197,6 +230,7 @@ async function insertCapture(input: {
   readonly teamId: string | null;
   readonly status: 'pending' | 'awaiting_input' | 'failed';
   readonly error?: string;
+  readonly failureReply?: SlackTaskFailureReply;
 }): Promise<{ readonly id: string; readonly inserted: boolean }> {
   const { source, workspace } = input;
   const captureId = randomUUIDv7();
@@ -221,8 +255,8 @@ async function insertCapture(input: {
       ? {}
       : {
           replyStatus: 'pending',
-          replyText: `Task creation failed. ${input.error}`,
-          replyBlocks: failureBlocks(input.error),
+          replyText: input.failureReply?.text ?? `Task creation failed. ${input.error}`,
+          replyBlocks: input.failureReply?.blocks ?? failureBlocks(input.error),
           error: input.error,
         }),
   };
@@ -457,12 +491,14 @@ async function startSlackTaskCapture(input: {
 }): Promise<void> {
   const title = suggestedSlackTaskTitle(input.source.selectedText);
   if (input.requesterUserId === null) {
+    const failureReply = accountLinkFailureReply(input.appUrl);
     await saveNewCaptureFailure(
       input.source,
       input.workspace,
       title,
-      'Sign in to Orbit and verify the same email address used in Slack before creating tasks.',
+      SLACK_ACCOUNT_LINK_FAILURE_MESSAGE,
       input.formMode,
+      { failureReply },
     );
     return;
   }
@@ -476,7 +512,7 @@ async function startSlackTaskCapture(input: {
       title,
       'You do not have access to an Orbit team. Ask an Orbit admin to add you to a team.',
       input.formMode,
-      input.requesterUserId,
+      { requesterUserId: input.requesterUserId },
     );
     return;
   }
@@ -535,16 +571,20 @@ async function saveNewCaptureFailure(
   title: string,
   error: string,
   formMode: 'shortcut' | 'thread',
-  requesterUserId: string | null = null,
+  options: {
+    readonly requesterUserId?: string | null;
+    readonly failureReply?: SlackTaskFailureReply;
+  } = {},
 ): Promise<void> {
   const capture = await insertCapture({
     source,
     workspace,
-    requesterUserId,
+    requesterUserId: options.requesterUserId ?? null,
     title,
     teamId: null,
     status: 'failed',
     error,
+    ...(options.failureReply === undefined ? {} : { failureReply: options.failureReply }),
   });
   if (capture.inserted) await finishCaptureReply(capture.id, formMode);
 }

@@ -1,18 +1,29 @@
 import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import * as navigation from 'next/navigation';
 import { useState } from 'react';
 import { ToastProvider } from '@/components/ui/toast.tsx';
 import type { WorkspaceData } from '@/features/issues/workspace-provider.tsx';
 import * as workspaceProvider from '@/features/issues/workspace-provider.tsx';
+import { HotkeyProvider } from '@/lib/keyboard/index.ts';
 import { restoreModulesAfterThisFile } from '../../../tests-support.ts';
 
 await restoreModulesAfterThisFile([
+  'next/navigation',
   '@/features/issues/workspace-provider.tsx',
   '@/lib/query/use-issues.ts',
   '@/lib/query/use-duplicate-issues.ts',
   '@/features/issues/issue-detail.tsx',
 ]);
+
+const push = mock((_href: string) => undefined);
+
+mock.module('next/navigation', () => ({
+  ...navigation,
+  usePathname: () => '/my-issues',
+  useRouter: () => ({ push }),
+}));
 
 const created = mock((_input: Record<string, unknown>) => undefined);
 const patched = mock((_input: Record<string, unknown>) => undefined);
@@ -166,6 +177,7 @@ const realXhr = globalThis.XMLHttpRequest;
 
 afterEach(() => {
   cleanup();
+  push.mockClear();
   created.mockClear();
   patched.mockClear();
   mockDuplicates = [];
@@ -213,13 +225,15 @@ function dialog(
   defaultAssigneeId: string | null = null,
 ) {
   return (
-    <ToastProvider>
-      <DialogHarness
-        onOpenChange={onOpenChange}
-        defaultTeamId={defaultTeamId}
-        defaultAssigneeId={defaultAssigneeId}
-      />
-    </ToastProvider>
+    <HotkeyProvider>
+      <ToastProvider>
+        <DialogHarness
+          onOpenChange={onOpenChange}
+          defaultTeamId={defaultTeamId}
+          defaultAssigneeId={defaultAssigneeId}
+        />
+      </ToastProvider>
+    </HotkeyProvider>
   );
 }
 
@@ -317,15 +331,17 @@ describe('creating from a board column', () => {
   it('prefills and submits the supplied standup assignee with the column status', () => {
     workspace = buildWorkspace();
     render(
-      <ToastProvider>
-        <QuickCreateDialog
-          open
-          onOpenChange={() => undefined}
-          defaultTeamId="team_eng"
-          defaultStateId="state_todo"
-          defaultAssigneeId="reviewer_2"
-        />
-      </ToastProvider>,
+      <HotkeyProvider>
+        <ToastProvider>
+          <QuickCreateDialog
+            open
+            onOpenChange={() => undefined}
+            defaultTeamId="team_eng"
+            defaultStateId="state_todo"
+            defaultAssigneeId="reviewer_2"
+          />
+        </ToastProvider>
+      </HotkeyProvider>,
     );
     expect(screen.getByTestId('quick-create-assignee')).toHaveTextContent('Ada Reviewer');
     fireEvent.change(screen.getByTestId('quick-create-title'), {
@@ -341,14 +357,16 @@ describe('creating from a board column', () => {
   it('submits the supplied status for its team', async () => {
     workspace = buildWorkspace();
     render(
-      <ToastProvider>
-        <QuickCreateDialog
-          open
-          onOpenChange={() => undefined}
-          defaultTeamId="team_eng"
-          defaultStateId="state_todo"
-        />
-      </ToastProvider>,
+      <HotkeyProvider>
+        <ToastProvider>
+          <QuickCreateDialog
+            open
+            onOpenChange={() => undefined}
+            defaultTeamId="team_eng"
+            defaultStateId="state_todo"
+          />
+        </ToastProvider>
+      </HotkeyProvider>,
     );
     fireEvent.change(screen.getByRole('textbox', { name: 'Issue title' }), {
       target: { value: 'Created in Todo' },
@@ -361,14 +379,16 @@ describe('creating from a board column', () => {
   it('ignores a supplied status from an unavailable team', async () => {
     workspace = buildWorkspace();
     render(
-      <ToastProvider>
-        <QuickCreateDialog
-          open
-          onOpenChange={() => undefined}
-          defaultTeamId="team_eng"
-          defaultStateId="foreign_state"
-        />
-      </ToastProvider>,
+      <HotkeyProvider>
+        <ToastProvider>
+          <QuickCreateDialog
+            open
+            onOpenChange={() => undefined}
+            defaultTeamId="team_eng"
+            defaultStateId="foreign_state"
+          />
+        </ToastProvider>
+      </HotkeyProvider>,
     );
     fireEvent.change(screen.getByRole('textbox', { name: 'Issue title' }), {
       target: { value: 'Uses the team default' },
@@ -708,14 +728,16 @@ describe('the new issue dialog', () => {
   it('opens with the project selected and a compatible team chosen', async () => {
     workspace = buildWorkspaceWithDesign();
     render(
-      <ToastProvider>
-        <QuickCreateDialog
-          open
-          onOpenChange={() => undefined}
-          defaultTeamId={null}
-          defaultProjectId="proj_2"
-        />
-      </ToastProvider>,
+      <HotkeyProvider>
+        <ToastProvider>
+          <QuickCreateDialog
+            open
+            onOpenChange={() => undefined}
+            defaultTeamId={null}
+            defaultProjectId="proj_2"
+          />
+        </ToastProvider>
+      </HotkeyProvider>,
     );
 
     expect(screen.getByTestId('quick-create-crumb')).toHaveTextContent('DES');
@@ -1330,5 +1352,83 @@ describe('the property chips on the new issue dialog', () => {
     expect(screen.queryByTestId('duplicate-suggestions')).toBeNull();
     await user.type(screen.getByTestId('quick-create-title'), 'Duplicate again');
     expect(await screen.findByTestId('duplicate-suggestions')).toBeInTheDocument();
+  });
+});
+
+describe('the issue created popup', () => {
+  const writeText = mock((_text: string) => Promise.resolve());
+
+  async function createIssue(createMore = false) {
+    workspace = buildWorkspace();
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    writeText.mockClear();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    open();
+    if (createMore) await user.click(screen.getByTestId('quick-create-more'));
+    await user.type(screen.getByTestId('quick-create-title'), 'Ship the thing');
+    await user.click(screen.getByTestId('quick-create-submit'));
+    return user;
+  }
+
+  it('names the new issue and where it went', async () => {
+    await createIssue();
+
+    expect(screen.getByText('Issue created')).toBeInTheDocument();
+    expect(screen.getByText('Ship the thing').parentElement).toHaveTextContent(
+      'Ship the thing in Engineering',
+    );
+  });
+
+  it('opens the issue from its button and dismisses itself', async () => {
+    const user = await createIssue();
+    await user.click(screen.getByTestId('toast-button-view-issue'));
+
+    expect(push).toHaveBeenCalledWith('/issue/ENG-1');
+    expect(screen.queryByText('Issue created')).toBeNull();
+  });
+
+  it('copies the absolute URL from its button', async () => {
+    const user = await createIssue();
+    await user.click(screen.getByTestId('toast-button-copy-url'));
+
+    expect(writeText).toHaveBeenCalledWith('http://localhost:3000/issue/ENG-1');
+    expect(await screen.findByText('Link copied')).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('says so when the clipboard refuses the URL', async () => {
+    const user = await createIssue();
+    writeText.mockImplementationOnce(() => Promise.reject(new Error('denied')));
+    await user.click(screen.getByTestId('toast-button-copy-url'));
+
+    expect(await screen.findByText('Could not copy the link')).toBeInTheDocument();
+  });
+
+  it('runs its actions from the number keys, once', async () => {
+    const user = await createIssue();
+    await waitFor(() => expect(screen.queryByTestId('quick-create')).toBeNull());
+    await user.keyboard('1');
+    await user.keyboard('1');
+
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith('/issue/ENG-1');
+  });
+
+  it('leaves number keys to the next title when Create more is on', async () => {
+    const user = await createIssue(true);
+    await user.type(screen.getByTestId('quick-create-title'), '12');
+
+    expect(screen.getByTestId('quick-create-title')).toHaveValue('12');
+    expect(push).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('closes the Create more dialog before showing the issue', async () => {
+    const user = await createIssue(true);
+    expect(screen.getByTestId('quick-create')).toBeInTheDocument();
+    await user.click(screen.getByTestId('toast-button-view-issue'));
+
+    await waitFor(() => expect(screen.queryByTestId('quick-create')).toBeNull());
+    expect(push).toHaveBeenCalledWith('/issue/ENG-1');
   });
 });

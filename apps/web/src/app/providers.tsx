@@ -17,9 +17,9 @@ export function Providers({ children }: { children: ReactNode }) {
       >
         <QueryProvider>
           <TooltipProvider>
-            <ToastProvider>
-              <HotkeyProvider>{children}</HotkeyProvider>
-            </ToastProvider>
+            <HotkeyProvider>
+              <ToastProvider>{children}</ToastProvider>
+            </HotkeyProvider>
           </TooltipProvider>
         </QueryProvider>
       </MotionConfig>

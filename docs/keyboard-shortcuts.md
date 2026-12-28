@@ -77,6 +77,10 @@ to keep.
 | <kbd>Shift</kbd> <kbd>k</kbd> or <kbd>Shift</kbd> <kbd>Up</kbd> | Extend the selection up |
 | <kbd>Cmd</kbd> <kbd>A</kbd> | Select every issue |
 
+With the mouse, the checkbox in a group header selects or deselects every issue
+shown in that group. It appears on hover and stays visible while anything is
+selected.
+
 Selecting several issues and then pressing <kbd>s</kbd>, <kbd>p</kbd>,
 <kbd>a</kbd> or <kbd>l</kbd> changes them all at once.
 

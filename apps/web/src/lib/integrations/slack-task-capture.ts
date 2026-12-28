@@ -70,6 +70,8 @@ export const slackInteractionSchema = z.discriminatedUnion('type', [
 
 type SlackInteraction = z.infer<typeof slackInteractionSchema>;
 type SlackClientInstance = InstanceType<typeof SlackClient>;
+const UNRECOGNIZED_SLACK_APP_MENTION_REPLY =
+  'Sorry, that command wasn’t recognized. To create an Orbit task from a Slack message, reply in its thread with `@Orbit create task`, or open the message menu and choose *Create Orbit task*.';
 
 interface SlackTaskCaptureSource {
   readonly slackTeamId: string;
@@ -337,10 +339,18 @@ export async function handleSlackAppMention(
   },
   appUrl: string,
 ): Promise<void> {
-  if (!isSlackCreateTaskCommand(input.event.text)) return;
   const workspace = await workspaceContext(input.slackTeamId);
   if (workspace === null) return;
   const event = input.event;
+  if (!isSlackCreateTaskCommand(event.text)) {
+    await workspace.client.postMessage({
+      channel: event.channel,
+      threadTs: event.thread_ts ?? event.ts,
+      text: UNRECOGNIZED_SLACK_APP_MENTION_REPLY,
+      unfurlLinks: false,
+    });
+    return;
+  }
   if (event.thread_ts === undefined) {
     await workspace.client.postMessage({
       channel: event.channel,

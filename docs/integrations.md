@@ -209,7 +209,8 @@ reuses that project when the first task is saved. Orbit uses the creator's first
 accessible team by default, even when they belong to multiple teams. If Orbit
 cannot infer a title, it asks for one in a form and lists accessible teams with
 the first selected. The task starts in the selected team's initial workflow
-state, usually Triage.
+state, usually Triage. Any other mention of Orbit gets a short usage hint in
+that message's thread.
 
 Orbit assigns the task to the first mentioned Slack user who has a verified
 Orbit account and access to the selected team. Orbit supports one assignee. If

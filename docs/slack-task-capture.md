@@ -14,6 +14,8 @@ channel's project and the creator's first accessible team by default. It asks
 for a title only when it cannot infer one, then replies with the result in that
 thread. Standard Slack emoji shortcodes become Unicode emoji in task titles and
 descriptions.
+If someone mentions Orbit with unrecognized text, Orbit replies in that thread
+with the supported task-creation command and message-menu action.
 
 The message menu is a Slack message shortcut. The mention command uses Slack's
 `app_mention` event. `Ctrl+K` is not part of this feature.

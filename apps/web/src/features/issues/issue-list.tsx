@@ -5,7 +5,10 @@ import { DEFAULT_DISPLAY_PROPERTIES } from '@orbit/shared/filters';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Checkbox } from '@/components/ui/checkbox.tsx';
 import type { IssueGroup } from '@/features/filters/grouping.ts';
+import { cn } from '@/lib/cn.ts';
+import { revealOnHover } from '@/lib/interaction.ts';
 import { HOTKEY_PRIORITY, ownsKeyboardLayer, useHotkey } from '@/lib/keyboard/index.ts';
 import type { Cycle, Issue, Label, Member, Project, WorkflowState } from '@/lib/query/schemas.ts';
 import { usePrefetchIssueDetail } from '@/lib/query/use-issues.ts';
@@ -97,6 +100,34 @@ export function selectionThrough(
   return anchored.includes(to) ? anchored : [...anchored, to];
 }
 
+function selectableIdsByGroup(rows: readonly Row[]): ReadonlyMap<string, readonly string[]> {
+  const idsByGroup = new Map<string, Set<string>>();
+  let members = new Set<string>();
+  let ids = new Set<string>();
+  for (const row of rows) {
+    if (row.kind === 'header') {
+      members = new Set(row.group.issues.map((issue) => issue.id));
+      ids = new Set();
+      idsByGroup.set(row.group.id, ids);
+    } else if (row.kind === 'issue' && members.has(row.issue.id)) {
+      ids.add(row.issue.id);
+    }
+  }
+  return new Map([...idsByGroup].map(([groupId, groupIds]) => [groupId, [...groupIds]]));
+}
+
+function toggleGroupSelection(
+  current: readonly string[],
+  groupIds: readonly string[],
+): readonly string[] {
+  const selected = new Set(current);
+  if (groupIds.every((id) => selected.has(id))) {
+    const group = new Set(groupIds);
+    return current.filter((id) => !group.has(id));
+  }
+  return [...new Set([...current, ...groupIds])];
+}
+
 export interface IssueListProps {
   readonly states: readonly WorkflowState[];
   readonly groups: readonly IssueGroup[];
@@ -149,6 +180,7 @@ export function IssueList({
     () => rows.flatMap((row, index) => (row.kind === 'issue' ? [index] : [])),
     [rows],
   );
+  const groupIds = useMemo(() => selectableIdsByGroup(rows), [rows]);
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
@@ -363,6 +395,10 @@ export function IssueList({
                   properties={properties}
                   active={item.index === activeIndex}
                   selected={selected}
+                  groupIds={row.kind === 'header' ? (groupIds.get(row.group.id) ?? []) : []}
+                  onToggleGroup={(ids) =>
+                    setSelected((current) => toggleGroupSelection(current, ids))
+                  }
                   labelById={labelById}
                   memberById={memberById}
                   projectById={projectById}
@@ -413,6 +449,8 @@ interface ListRowProps {
   readonly properties: readonly DisplayProperty[];
   readonly active: boolean;
   readonly selected: readonly string[];
+  readonly groupIds: readonly string[];
+  readonly onToggleGroup: (ids: readonly string[]) => void;
   readonly labelById: ReadonlyMap<string, Label>;
   readonly memberById: ReadonlyMap<string, Member>;
   readonly projectById: ReadonlyMap<string, Project>;
@@ -423,11 +461,38 @@ interface ListRowProps {
   readonly onToggleSelected: (id: string) => void;
 }
 
+interface GroupCheckboxProps {
+  readonly title: string;
+  readonly ids: readonly string[];
+  readonly selected: readonly string[];
+  readonly onToggle: () => void;
+}
+
+function GroupCheckbox({ title, ids, selected, onToggle }: GroupCheckboxProps) {
+  const selectedIds = new Set(selected);
+  const selectedCount = ids.filter((id) => selectedIds.has(id)).length;
+  const partial = selectedCount > 0 && selectedCount < ids.length;
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center">
+      {ids.length === 0 ? null : (
+        <Checkbox
+          checked={partial ? 'indeterminate' : selectedCount > 0}
+          onCheckedChange={onToggle}
+          aria-label={`Select all in ${title}`}
+          className={cn(revealOnHover, selected.length > 0 && 'opacity-100')}
+        />
+      )}
+    </span>
+  );
+}
+
 function ListRow({
   row,
   properties,
   active,
   selected,
+  groupIds,
+  onToggleGroup,
   labelById,
   memberById,
   projectById,
@@ -454,9 +519,15 @@ function ListRow({
   if (row.kind === 'header') {
     return (
       <div
-        className="flex h-8 items-center gap-2 border-border border-b bg-surface-2/60 px-3"
+        className="group flex h-8 items-center gap-2 border-border border-b bg-surface-2/60 px-3"
         data-testid={`issue-group-${row.group.title}`}
       >
+        <GroupCheckbox
+          title={row.group.title}
+          ids={groupIds}
+          selected={selected}
+          onToggle={() => onToggleGroup(groupIds)}
+        />
         <GroupGlyph group={row.group} />
         <h2 className="font-medium text-dense text-text">{row.group.title}</h2>
         <span data-numeric className="text-2xs text-faint">

@@ -98,11 +98,11 @@ mock.module('../../../src/features/issues/workspace-provider.tsx', () => ({
   useWorkspace: () => workspace,
 }));
 
-function renderList(listed: Issue[] = issues) {
+function renderList(listed: Issue[] = issues, states: WorkflowState[] = [todo]) {
   const groups = groupIssues(
     listed,
     'state',
-    { states: [todo], members: [], projects: [], cycles: [], labels: [] },
+    { states, members: [], projects: [], cycles: [], labels: [] },
     { showEmptyGroups: false, ordering: 'manual' },
   );
   const client = new QueryClient({
@@ -113,7 +113,7 @@ function renderList(listed: Issue[] = issues) {
       <TooltipProvider>
         <ToastProvider>
           <HotkeyProvider>
-            <IssueList states={[todo]} groups={groups} />
+            <IssueList states={states} groups={groups} />
           </HotkeyProvider>
         </ToastProvider>
       </TooltipProvider>
@@ -230,6 +230,52 @@ describe('every listed issue is a link', () => {
         cleanup();
         globalThis.fetch = realFetch;
       }
+    });
+  });
+
+  describe('the group header checkbox', () => {
+    const done: WorkflowState = { ...todo, id: 'state_done', name: 'Done', category: 'completed' };
+    const doneChild = issue({
+      id: 'issue_3',
+      identifier: 'ENG-3',
+      parentId: 'issue_1',
+      stateId: 'state_done',
+    });
+    const finished = issue({ id: 'issue_4', identifier: 'ENG-4', stateId: 'state_done' });
+    const box = (name: string) => screen.getByRole('checkbox', { name });
+
+    it('selects its whole group, leaves other groups alone, then clears it', async () => {
+      const user = userEvent.setup();
+      renderList([...issues, doneChild, finished], [todo, done]);
+      await screen.findByTestId('issue-row-ENG-4');
+
+      await user.click(box('Select ENG-4'));
+      await user.click(box('Select all in Todo'));
+
+      expect(box('Select all in Todo')).toBeChecked();
+      expect(box('Select ENG-1')).toBeChecked();
+      expect(box('Select ENG-2')).toBeChecked();
+      expect(box('Select ENG-3')).not.toBeChecked();
+      expect(box('Select ENG-4')).toBeChecked();
+
+      await user.click(box('Select all in Todo'));
+
+      expect(box('Select ENG-1')).not.toBeChecked();
+      expect(box('Select ENG-2')).not.toBeChecked();
+      expect(box('Select ENG-4')).toBeChecked();
+    });
+
+    it('is mixed when part of the group is selected and completes it on click', async () => {
+      const user = userEvent.setup();
+      renderList();
+      await screen.findByTestId('issue-row-ENG-1');
+
+      await user.click(box('Select ENG-1'));
+      expect(box('Select all in Todo')).toHaveAttribute('aria-checked', 'mixed');
+
+      await user.click(box('Select all in Todo'));
+      expect(box('Select all in Todo')).toBeChecked();
+      expect(box('Select ENG-2')).toBeChecked();
     });
   });
 

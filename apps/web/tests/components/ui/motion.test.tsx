@@ -62,12 +62,12 @@ describe('motion tokens', () => {
     }
   });
 
-  it('holds the dialog centred through its entry and exit', () => {
+  it('leaves centring to the dialog, so its entry and exit never shift it a second time', () => {
     const blocks = keyframeBlocks();
     for (const name of ['dialog-in', 'dialog-out'] as const) {
       const body = blocks.get(name) ?? '';
-      expect(body).toContain('translate(-50%, -50%)');
-      expect(body.match(/translate\(-50%, -50%\)/g)).toHaveLength(2);
+      expect(body).toContain('scale(');
+      expect(body).not.toContain('translate');
     }
   });
 

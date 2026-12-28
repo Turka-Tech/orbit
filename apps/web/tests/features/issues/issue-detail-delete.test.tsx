@@ -5,6 +5,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@/components/ui/toast.tsx';
 import { TooltipProvider } from '@/components/ui/tooltip.tsx';
+import { recentIssuesKey, recordRecentIssue } from '@/features/issues/recent-issues.ts';
 import type { WorkspaceData } from '@/features/issues/workspace-provider.tsx';
 import * as workspaceProvider from '@/features/issues/workspace-provider.tsx';
 import { HotkeyProvider } from '@/lib/keyboard/index.ts';
@@ -66,6 +67,7 @@ const todo: WorkflowState = {
 const workspace: WorkspaceData = {
   ready: true,
   userId: 'user_1',
+  organizationId: 'org_1',
   role: 'admin',
   teams: [{ id: 'team_1', name: 'Engineering', key: 'ENG', icon: 'circle', color: '#5a63c8' }],
   states: [todo],
@@ -132,6 +134,16 @@ const detail: IssueDetail = {
 const originalFetch = globalThis.fetch;
 const deleted: string[] = [];
 let serverRefuses = false;
+let issueMissing = false;
+
+const RECENT_KEY = recentIssuesKey('user_1', 'org_1');
+
+function recentIdentifiers(): string[] {
+  const stored: { identifier: string }[] = JSON.parse(
+    window.localStorage.getItem(RECENT_KEY) ?? '[]',
+  );
+  return stored.map((entry) => entry.identifier);
+}
 
 function refusal(): Response {
   return Response.json(
@@ -149,6 +161,11 @@ function stubFetch(): void {
         serverRefuses
           ? refusal()
           : Response.json({ deleted: { id: 'issue_1', identifier: 'ENG-1' } }),
+      );
+    }
+    if (issueMissing) {
+      return Promise.resolve(
+        Response.json({ error: { code: 'not_found', message: 'Not found.' } }, { status: 404 }),
       );
     }
     return Promise.resolve(Response.json(detail));
@@ -208,6 +225,8 @@ beforeEach(() => {
   replaced.length = 0;
   deleted.length = 0;
   serverRefuses = false;
+  issueMissing = false;
+  window.localStorage.clear();
   stubFetch();
 });
 
@@ -314,6 +333,43 @@ describe('deleting from the issue detail surface', () => {
 
     expect(screen.queryAllByTestId('delete-issue-dialog').length).toBe(0);
     expect(deleted).toEqual([]);
+  });
+});
+
+describe('remembering the opened issue', () => {
+  it('records the issue under the identifier it now has', async () => {
+    mountDetail(undefined, false, { ...detail, issue: { ...issue, identifier: 'DSGN-1' } });
+
+    await waitFor(() => expect(recentIdentifiers()).toEqual(['DSGN-1']));
+  });
+
+  it('drops the issue once it is deleted', async () => {
+    mountDetail();
+    await waitFor(() => expect(recentIdentifiers()).toEqual(['ENG-1']));
+
+    await user.click(await screen.findByTestId('issue-actions-ENG-1'));
+    await user.click(await screen.findByTestId('delete-issue-ENG-1'));
+    await user.click(await screen.findByTestId('confirm-delete-issue'));
+
+    await waitFor(() => expect(recentIdentifiers()).toEqual([]));
+  });
+
+  it('drops an issue that turns out to be gone', async () => {
+    issueMissing = true;
+    recordRecentIssue(RECENT_KEY, { id: 'issue_9', identifier: 'ENG-9', title: 'Gone' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <HotkeyProvider>
+            <IssueDetailView identifier="ENG-9" />
+          </HotkeyProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Issue not found')).toBeInTheDocument();
+    await waitFor(() => expect(recentIdentifiers()).toEqual([]));
   });
 });
 

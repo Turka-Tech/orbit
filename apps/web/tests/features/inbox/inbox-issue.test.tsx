@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@/components/ui/toast.tsx';
 import { TooltipProvider } from '@/components/ui/tooltip.tsx';
 import type { InboxItem } from '@/features/inbox/data.ts';
+import { recentIssuesKey } from '@/features/issues/recent-issues.ts';
 import type { WorkspaceData } from '@/features/issues/workspace-provider.tsx';
 import * as workspaceProvider from '@/features/issues/workspace-provider.tsx';
 import { HotkeyProvider } from '@/lib/keyboard/index.ts';
@@ -92,6 +93,7 @@ const ada: Member = {
 const workspace: WorkspaceData = {
   ready: true,
   userId: 'user_1',
+  organizationId: 'org_1',
   role: 'admin',
   teams: [{ id: 'team_1', name: 'Engineering', key: 'ENG', icon: 'circle', color: '#5a63c8' }],
   states: [todo],
@@ -187,6 +189,7 @@ let requests: string[] = [];
 
 beforeEach(() => {
   requests = [];
+  window.localStorage.clear();
   globalThis.fetch = mock((url: string) => {
     const path = String(url);
     requests.push(path);
@@ -344,6 +347,21 @@ describe('reading a notification in the inbox', () => {
       expect(requests.some((path) => path.includes('ENG-2'))).toBe(true);
     });
   });
+
+  for (const grouped of [false, true]) {
+    it(`remembers an issue only once it is picked in the ${grouped ? 'grouped' : 'flat'} inbox`, async () => {
+      const key = recentIssuesKey('user_1', 'org_1');
+      renderInbox([item({ title: 'Picked', url: '/issue/ENG-3' })], undefined, grouped);
+      await screen.findByTestId('issue-title');
+      expect(window.localStorage.getItem(key)).toBeNull();
+
+      await userEvent
+        .setup()
+        .click(screen.getAllByRole('button', { name: /Picked/ })[0] as Element);
+
+      await waitFor(() => expect(window.localStorage.getItem(key)).toContain('ENG-3'));
+    });
+  }
 
   it('keeps the pull request a review was requested on, which the issue never names', async () => {
     renderInbox([

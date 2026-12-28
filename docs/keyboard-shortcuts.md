@@ -15,7 +15,9 @@ please [file a docs issue](https://github.com/Noveum/orbit/issues/new?template=d
 | <kbd>?</kbd> | Show the shortcuts that apply right now |
 
 The palette is the fastest route to most things. Type an issue identifier like
-`ENG-42` to jump straight to it, or type what you want to do and run it.
+`ENG-42` to jump straight to it, or type what you want to do and run it. Before you
+type anything it lists the last five issues you opened in this browser, newest first.
+Signing out clears that list.
 
 On Windows and Linux, <kbd>Ctrl</kbd> stands in for <kbd>Cmd</kbd> everywhere.
 

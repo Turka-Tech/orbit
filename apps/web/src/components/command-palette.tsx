@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
 import { Kbd } from '@/components/ui/kbd.tsx';
 import { MarkedPassage } from '@/features/docs/search-highlight.tsx';
 import { IssueLink, isPlainClick, issueHref } from '@/features/issues/issue-link.tsx';
+import { type RecentIssue, useRecentIssues } from '@/features/issues/recent-issues.ts';
 import { cn } from '@/lib/cn.ts';
 import {
   formatBinding,
@@ -114,6 +115,47 @@ function contextEntries(
     }));
 }
 
+function IssueGroup({
+  heading,
+  kind,
+  issues,
+  onOpen,
+  onLinkClick,
+}: {
+  readonly heading: string;
+  readonly kind: 'issue' | 'recent';
+  readonly issues: readonly RecentIssue[];
+  readonly onOpen: (identifier: string) => void;
+  readonly onLinkClick: (event: ReactMouseEvent<HTMLAnchorElement>) => void;
+}) {
+  if (issues.length === 0) return null;
+  return (
+    <Command.Group heading={heading} className={groupClassName}>
+      {issues.map((issue) => (
+        <Command.Item
+          key={issue.id}
+          value={`${kind}-${issue.id}`}
+          className={itemClassName}
+          data-testid={`palette-${kind}-${issue.identifier}`}
+          onSelect={() => onOpen(issue.identifier)}
+        >
+          <IssueLink
+            identifier={issue.identifier}
+            onClick={onLinkClick}
+            prefetch={false}
+            tabIndex={-1}
+            className="flex min-w-0 flex-1 items-center gap-2.5"
+          >
+            <CircleDot className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="shrink-0 text-faint tabular-nums">{issue.identifier}</span>
+            <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+          </IssueLink>
+        </Command.Item>
+      ))}
+    </Command.Group>
+  );
+}
+
 export function CommandPalette({
   open,
   onOpenChange,
@@ -126,6 +168,7 @@ export function CommandPalette({
   const registered = useHotkeyList();
   const [term, setTerm] = useState('');
   const { issues, searching } = useIssueSearch(open ? term : '');
+  const recentIssues = useRecentIssues();
   const { docs, searching: searchingDocs } = useDocSearch(open ? term : '');
 
   const commands = useMemo<AppCommand[]>(
@@ -222,35 +265,20 @@ export function CommandPalette({
               <Command.Empty className="px-2.5 py-6 text-center text-muted text-dense">
                 {searching || searchingDocs ? 'Searching…' : 'Nothing matches that.'}
               </Command.Empty>
-              {issues.length === 0 ? null : (
-                <Command.Group heading="Issues" className={groupClassName}>
-                  {issues.map((issue) => (
-                    <Command.Item
-                      key={issue.id}
-                      value={`issue-${issue.id}`}
-                      className={itemClassName}
-                      data-testid={`palette-issue-${issue.identifier}`}
-                      onSelect={() => openIssue(issue.identifier)}
-                    >
-                      <IssueLink
-                        identifier={issue.identifier}
-                        onClick={dismissOnPlainClick}
-                        prefetch={false}
-                        tabIndex={-1}
-                        className="flex min-w-0 flex-1 items-center gap-2.5"
-                      >
-                        <CircleDot
-                          className="size-4 shrink-0"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        <span className="shrink-0 text-faint tabular-nums">{issue.identifier}</span>
-                        <span className="min-w-0 flex-1 truncate">{issue.title}</span>
-                      </IssueLink>
-                    </Command.Item>
-                  ))}
-                </Command.Group>
-              )}
+              <IssueGroup
+                heading="Recent"
+                kind="recent"
+                issues={needle.length === 0 ? recentIssues : []}
+                onOpen={openIssue}
+                onLinkClick={dismissOnPlainClick}
+              />
+              <IssueGroup
+                heading="Issues"
+                kind="issue"
+                issues={issues}
+                onOpen={openIssue}
+                onLinkClick={dismissOnPlainClick}
+              />
               {docs.length === 0 ? null : (
                 <Command.Group heading="Docs" className={groupClassName}>
                   {docs.map((doc) => (

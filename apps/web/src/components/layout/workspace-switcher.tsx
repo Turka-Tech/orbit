@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx';
 import { useToast } from '@/components/ui/toast.tsx';
+import { forgetRecentIssues } from '@/features/issues/recent-issues.ts';
 import { authClient } from '@/lib/auth/client.ts';
 import { cn } from '@/lib/cn.ts';
 import type { ShellUser, ShellWorkspace } from '@/lib/navigation.ts';
@@ -47,6 +48,7 @@ export function WorkspaceSwitcher({
     authClient
       .signOut()
       .then(async () => {
+        forgetRecentIssues();
         await forgetPersistedCache();
         router.push('/login');
         router.refresh();

@@ -205,10 +205,10 @@ or the root message and replies for the thread command, become the task
 description. Standard Slack emoji shortcodes become Unicode emoji in task titles
 and descriptions. The command reply itself is excluded. Orbit uses the channel name as
 the project name and creates or reuses that project when the first task is
-saved. If the creator can access one team, Orbit creates the task directly. If
-they can access multiple teams, Orbit opens a form with the first team selected
-so they can choose another. The task starts in that team's initial workflow
-state, usually Triage.
+saved. Orbit uses the creator's first accessible team by default, even when
+they belong to multiple teams. If Orbit cannot infer a title, it asks for one
+in a form and lists accessible teams with the first selected. The task starts
+in the selected team's initial workflow state, usually Triage.
 
 Orbit assigns the task to the first mentioned Slack user who has a verified
 Orbit account and access to the selected team. Orbit supports one assignee. If

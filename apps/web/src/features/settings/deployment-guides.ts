@@ -140,7 +140,7 @@ export function deploymentGuides(
         'Open Basic Information > App Credentials in Slack. Copy the Client ID, Client Secret and Signing Secret into SLACK_CLIENT_ID, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET in the hosting environment. Keep SLACK_ENABLED=false while preparing the deployment.',
         'If people will connect other Slack workspaces, activate public distribution in Slack. A private app can only be installed in its development workspace.',
         'After applying migrations and configuring the app, set SLACK_ENABLED=true and redeploy. This makes Slack available to every Orbit workspace. Return to Slack to verify the Events API URL; retry verification after enabling if Slack could not reach it during app creation.',
-        'Open Slack in Integrations and choose Add to Slack. Approve access as a workspace admin. Invite Orbit to each Slack channel where people will create tasks. Channel names become Orbit project names, and the task creator chooses the Orbit team during capture when multiple teams are available. Reinstall after adding scopes or changing the app manifest.',
+        'Open Slack in Integrations and choose Add to Slack. Approve access as a workspace admin. Invite Orbit to each Slack channel where people will create tasks. Channel names become Orbit project names. Slack tasks use the creator’s first accessible Orbit team by default. Reinstall after adding scopes or changing the app manifest.',
       ],
       verification: [
         'Confirm Slack reports the Events API request URL as verified and Orbit shows the workspace as connected.',

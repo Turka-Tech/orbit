@@ -464,13 +464,13 @@ async function startSlackTaskCapture(input: {
     return;
   }
 
-  const needsInput = title.length === 0 || teams.length > 1;
+  const needsInput = title.length === 0;
   const capture = await insertCapture({
     source: input.source,
     workspace: input.workspace,
     requesterUserId: input.requesterUserId,
     title,
-    teamId: teams.length === 1 ? (teams[0]?.id ?? null) : null,
+    teamId: teams[0]?.id ?? null,
     status: needsInput ? 'awaiting_input' : 'pending',
   });
   if (!capture.inserted) return;
@@ -489,7 +489,7 @@ async function startSlackTaskCapture(input: {
         await input.workspace.client.postMessage({
           channel: input.source.channelId,
           threadTs: input.source.threadTs,
-          text: 'Orbit needs a task title or team choice before creating this task.',
+          text: 'Orbit could not find a task title in this thread. Add one to create the task.',
           blocks: taskDetailsPromptBlocks(capture.id),
           clientMsgId: capture.id,
           unfurlLinks: false,
@@ -549,7 +549,7 @@ function taskDetailsPromptBlocks(captureId: string): Record<string, unknown>[] {
       type: 'section',
       text: {
         type: 'mrkdwn',
-        text: 'Orbit needs a task title or team choice before it can create this task.',
+        text: 'Orbit could not find a task title in this thread. Add one to create the task.',
       },
     },
     {
@@ -558,7 +558,7 @@ function taskDetailsPromptBlocks(captureId: string): Record<string, unknown>[] {
         {
           type: 'button',
           action_id: 'orbit_capture_task_details',
-          text: { type: 'plain_text', text: 'Add task details' },
+          text: { type: 'plain_text', text: 'Add task title' },
           value: captureId,
         },
       ],

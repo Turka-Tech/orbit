@@ -464,7 +464,7 @@ function SlackConnectedOverview() {
         <SlackSetupStep
           number="2"
           title="Create from a message"
-          description="Use the message menu, or reply in a thread with @Orbit create task. Review a form only when details need a choice."
+          description="Use the message menu, or reply in a thread with @Orbit create task. Orbit creates clear tasks directly and asks for a title only when it cannot infer one."
         />
         <SlackSetupStep
           number="3"

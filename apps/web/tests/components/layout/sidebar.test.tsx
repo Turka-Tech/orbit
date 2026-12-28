@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/components/ui/tooltip.tsx';
-import { buildSidebarNav, type ShellTeam } from '@/lib/navigation.ts';
+import { buildSidebarNav, type ShellProject, type ShellTeam } from '@/lib/navigation.ts';
 import { Sidebar } from '../../../src/components/layout/sidebar.tsx';
+
+let pathname = '/team/eng/issues';
 
 mock.module('next/navigation', () => ({
   useRouter: () => ({ push: mock(), refresh: mock() }),
-  usePathname: () => '/team/eng/issues',
+  usePathname: () => pathname,
 }));
 
 mock.module('next-themes', () => ({
@@ -30,6 +32,11 @@ const TEAMS: readonly ShellTeam[] = [
   { id: 'team-mkt', key: 'MKT', name: 'Marketing', color: '#22A06B' },
 ];
 
+const PROJECTS: readonly ShellProject[] = [
+  { id: 'project-umami', slug: 'umami', name: 'Umami' },
+  { id: 'project-wss', slug: 'wss', name: 'WSS' },
+];
+
 const noop = () => undefined;
 
 function renderSidebar() {
@@ -39,7 +46,7 @@ function renderSidebar() {
         workspace={{ id: 'org-1', name: 'Noveum', slug: 'noveum' }}
         workspaces={[]}
         user={{ name: 'Pulkit', email: 'pulkit@noveum.ai', image: null }}
-        nav={buildSidebarNav(TEAMS, 2)}
+        nav={buildSidebarNav(TEAMS, 2, PROJECTS)}
         collapsed={false}
         onToggleCollapsed={noop}
         onOpenPalette={noop}
@@ -51,6 +58,7 @@ function renderSidebar() {
 describe('Sidebar', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    pathname = '/team/eng/issues';
   });
 
   it('auto-expands the team matching the current route and collapses the others', () => {
@@ -81,11 +89,30 @@ describe('Sidebar', () => {
     fireEvent.click(header);
     expect(header).toHaveAttribute('aria-expanded', 'false');
   });
+
+  it('opens the active project and shows its issues link above the team section', () => {
+    pathname = '/projects/umami/issues';
+    renderSidebar();
+
+    const projectToggle = screen.getByTestId('project-toggle-umami');
+    expect(projectToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Issues' })
+        .some((link) => link.getAttribute('href') === '/projects/umami/issues'),
+    ).toBe(true);
+
+    const sectionNames = Array.from(document.querySelectorAll('nav > div > button')).map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(sectionNames.indexOf('Projects')).toBeLessThan(sectionNames.indexOf('Teams'));
+  });
 });
 
 describe('reaching a team from the sidebar', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    pathname = '/team/eng/issues';
   });
 
   it('offers every team its own settings, which is the only place a team can be archived', async () => {

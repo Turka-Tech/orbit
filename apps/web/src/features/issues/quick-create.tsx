@@ -55,6 +55,7 @@ export interface QuickCreateDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly defaultTeamId: string | null;
+  readonly defaultProjectId?: string | null;
   readonly defaultStateId?: string | null;
   readonly defaultAssigneeId?: string | null;
 }
@@ -84,14 +85,32 @@ function initialAssignee(members: readonly Member[], defaultAssigneeId: string |
   return members.find((member) => member.id === defaultAssigneeId)?.id ?? null;
 }
 
-function initialTeam(teams: readonly Team[], defaultTeamId: string | null) {
-  return teams.find((team) => team.id === defaultTeamId)?.id ?? teams[0]?.id ?? null;
+function initialProject(projects: readonly Project[], defaultProjectId: string | null | undefined) {
+  return projects.find((project) => project.id === defaultProjectId)?.id ?? null;
+}
+
+function initialTeam(
+  teams: readonly Team[],
+  defaultTeamId: string | null,
+  project: Project | undefined,
+): string | null {
+  const availableTeamIds = teams.map((team) => team.id);
+  const selectedTeamId = availableTeamIds.find((teamId) => teamId === defaultTeamId) ?? null;
+  if (project === undefined || project.teamIds.length === 0) {
+    return selectedTeamId ?? availableTeamIds[0] ?? null;
+  }
+  return (
+    (selectedTeamId !== null && project.teamIds.includes(selectedTeamId) ? selectedTeamId : null) ??
+    availableTeamIds.find((teamId) => project.teamIds.includes(teamId)) ??
+    null
+  );
 }
 
 type DraftDefaults = {
   readonly teamId: string | null;
   readonly stateId: string | null;
   readonly assigneeId: string | null;
+  readonly projectId: string | null;
 };
 
 function hasDraftChanges(
@@ -107,7 +126,7 @@ function hasDraftChanges(
     draft.priority !== 0 ||
     (draft.reviewerIds?.length ?? 0) > 0 ||
     draft.labelIds.length > 0 ||
-    draft.projectId !== null ||
+    draft.projectId !== defaults.projectId ||
     draft.cycleId !== null ||
     draft.estimate !== null
   );
@@ -221,13 +240,16 @@ export function QuickCreateDialog({
   open,
   onOpenChange,
   defaultTeamId,
+  defaultProjectId,
   defaultStateId,
   defaultAssigneeId,
 }: QuickCreateDialogProps) {
   const { teams, states, members, labels, projects, cycles, ready } = useWorkspace();
   const { toast } = useToast();
   const pathname = usePathname();
-  const firstTeamId = initialTeam(teams, defaultTeamId);
+  const firstProjectId = initialProject(projects, defaultProjectId);
+  const firstProject = projects.find((project) => project.id === firstProjectId);
+  const firstTeamId = initialTeam(teams, defaultTeamId, firstProject);
   const [teamId, setTeamId] = useState<string | null>(firstTeamId);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -236,7 +258,7 @@ export function QuickCreateDialog({
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [reviewerIds, setReviewerIds] = useState<readonly string[]>([]);
   const [labelIds, setLabelIds] = useState<readonly string[]>([]);
-  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(firstProjectId);
   const [cycleId, setCycleId] = useState<string | null>(null);
   const [estimate, setEstimate] = useState<number | null>(null);
   const [createMore, setCreateMore] = useState(false);
@@ -262,11 +284,13 @@ export function QuickCreateDialog({
     teamId: firstTeamId,
     stateId: firstStateId,
     assigneeId: firstAssigneeId,
+    projectId: firstProjectId,
   });
   defaultsRef.current = {
     teamId: firstTeamId,
     stateId: firstStateId,
     assigneeId: firstAssigneeId,
+    projectId: firstProjectId,
   };
   const draftDefaults = useRef(defaultsRef.current);
   const heldRef = useRef<readonly PendingAttachment[]>(pending);
@@ -299,7 +323,7 @@ export function QuickCreateDialog({
     setAssigneeId(defaultsRef.current.assigneeId);
     setReviewerIds([]);
     setLabelIds([]);
-    setProjectId(null);
+    setProjectId(defaultsRef.current.projectId);
     setEstimate(null);
     setCycleId(null);
     setPending([]);

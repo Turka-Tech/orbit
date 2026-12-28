@@ -2,6 +2,7 @@
 
 import type { DisplayProperty, GroupByField, IssueOrdering } from '@orbit/shared/filters';
 import { conditionsOf, dropLastCondition } from '@orbit/shared/filters';
+import { permissionsFor } from '@orbit/shared/policy';
 import { Columns3, List, SearchX } from 'lucide-react';
 import { type RefObject, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button.tsx';
@@ -74,38 +75,49 @@ export function ProjectIssues({ projectId, projectName }: ProjectIssuesProps) {
   );
 
   return (
-    <section className="flex min-h-0 flex-col gap-3" data-testid="project-issues">
-      <div className="flex items-center gap-2">
-        <h2 className="font-medium text-dense text-text">Issues</h2>
+    <section className="flex h-full min-h-0 flex-col" data-testid="project-issues">
+      <header className="flex items-center gap-2 border-border border-b px-3 py-2">
+        <h1 className="font-medium text-dense text-text">{projectName}</h1>
         <span data-numeric className="text-2xs text-faint" data-testid="project-issue-count">
           {model.total}
         </span>
-        <div className="ml-auto flex items-center gap-0.5 rounded-md border border-border p-0.5">
-          {(['list', 'board'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={layout === mode}
-              aria-label={mode === 'list' ? 'Show issues as a list' : 'Show issues as a board'}
-              data-testid={`project-view-${mode}`}
-              onClick={() => setLayout(mode)}
-              className={cn(
-                'flex h-7 items-center gap-1.5 rounded-md px-2 text-2xs',
-                'transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                layout === mode ? 'bg-surface-2 text-text' : 'text-faint',
-              )}
-            >
-              {mode === 'list' ? (
-                <List className="size-3.5" aria-hidden="true" />
-              ) : (
-                <Columns3 className="size-3.5" aria-hidden="true" />
-              )}
-              {mode === 'list' ? 'List' : 'Board'}
-            </button>
-          ))}
+        <div className="ml-auto flex items-center gap-1">
+          <div className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
+            {(['list', 'board'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={layout === mode}
+                aria-label={mode === 'list' ? 'Show issues as a list' : 'Show issues as a board'}
+                data-testid={`project-view-${mode}`}
+                onClick={() => setLayout(mode)}
+                className={cn(
+                  'flex h-7 items-center gap-1.5 rounded-md px-2 text-2xs',
+                  'transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                  layout === mode ? 'bg-surface-2 text-text' : 'text-faint',
+                )}
+              >
+                {mode === 'list' ? (
+                  <List className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Columns3 className="size-3.5" aria-hidden="true" />
+                )}
+                {mode === 'list' ? 'List' : 'Board'}
+              </button>
+            ))}
+          </div>
+          <Button
+            disabled={!permissionsFor(workspace.role).includes('issue:create')}
+            size="sm"
+            variant="primary"
+            onClick={() => workspace.openQuickCreate(undefined, undefined, projectId)}
+            data-testid="project-new-issue"
+          >
+            New issue
+          </Button>
         </div>
-      </div>
+      </header>
 
       <FilterBar
         teamId={null}
@@ -116,36 +128,39 @@ export function ProjectIssues({ projectId, projectName }: ProjectIssuesProps) {
         onChange={setConfig}
         controls={controls}
         facets={model.facets}
-        showSaveView={false}
       />
 
-      <ProjectIssueBody
-        creationScope={scope}
-        boardVisibilityKey={boardVisibility.key}
-        model={model}
-        layout={layout}
-        groupBy={config.groupBy}
-        orderBy={config.orderBy}
-        resolveState={resolveState}
-        columnSource={columnSource}
-        canDrag={canDrag}
-        loading={issues.isPending}
-        failed={issues.isLoadingError}
-        onRetry={() => {
-          issues.refetch().catch(() => undefined);
-        }}
-        hasMore={issues.hasNextPage}
-        loadingMore={issues.isFetchingNextPage}
-        onLoadMore={() => {
-          issues.fetchNextPage().catch(() => undefined);
-        }}
-        onClearLastFilter={() => setConfig({ ...config, filter: dropLastCondition(config.filter) })}
-        filtered={conditionsOf(config.filter).length > 0}
-        properties={config.display.properties}
-        keepBoardMounted={boardVisibility.held}
-        onVisibilityActivityStart={boardVisibility.start}
-        boardScrollLeft={boardScrollLeft}
-      />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ProjectIssueBody
+          creationScope={scope}
+          boardVisibilityKey={boardVisibility.key}
+          model={model}
+          layout={layout}
+          groupBy={config.groupBy}
+          orderBy={config.orderBy}
+          resolveState={resolveState}
+          columnSource={columnSource}
+          canDrag={canDrag}
+          loading={issues.isPending}
+          failed={issues.isLoadingError}
+          onRetry={() => {
+            issues.refetch().catch(() => undefined);
+          }}
+          hasMore={issues.hasNextPage}
+          loadingMore={issues.isFetchingNextPage}
+          onLoadMore={() => {
+            issues.fetchNextPage().catch(() => undefined);
+          }}
+          onClearLastFilter={() =>
+            setConfig({ ...config, filter: dropLastCondition(config.filter) })
+          }
+          filtered={conditionsOf(config.filter).length > 0}
+          properties={config.display.properties}
+          keepBoardMounted={boardVisibility.held}
+          onVisibilityActivityStart={boardVisibility.start}
+          boardScrollLeft={boardScrollLeft}
+        />
+      </div>
     </section>
   );
 }

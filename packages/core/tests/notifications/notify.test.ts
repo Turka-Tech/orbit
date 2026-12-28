@@ -110,7 +110,7 @@ async function seed() {
 describe('global notification provider routing', () => {
   it('emails issue priority and assignment changes only to the affected people', async () => {
     const workspace = await createWorkspace();
-    const first = await addMember(workspace, 'member', { name: 'First Assignee' });
+    const first = await addMember(workspace, 'admin', { name: 'First Assignee' });
     const second = await addMember(workspace, 'member', { name: 'Next Assignee' });
     const { issue } = await createIssue(first.principal, {
       teamId: workspace.teamId,

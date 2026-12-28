@@ -1,4 +1,4 @@
-import { listOrganizationsForUser } from '@orbit/core';
+import { listOrganizationsForUser, listProjects } from '@orbit/core';
 import { HydrationBoundary } from '@tanstack/react-query';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -6,7 +6,7 @@ import { WorkspaceShell } from '@/components/layout/workspace-shell.tsx';
 import { IssueWorkspaceProvider } from '@/features/issues/workspace-provider.tsx';
 import { resolveMembership } from '@/lib/auth/principal.ts';
 import { requireSession } from '@/lib/auth/session.ts';
-import type { ShellTeam, ShellWorkspace } from '@/lib/navigation.ts';
+import type { ShellProject, ShellTeam, ShellWorkspace } from '@/lib/navigation.ts';
 import { onboardingStatusFor } from '@/lib/onboarding-status.ts';
 import { WorkspaceCachePersistence } from '@/lib/query/persistence.tsx';
 import { dehydratedWorkspace } from '@/lib/query/prefetch.ts';
@@ -32,10 +32,15 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
 
   const workspaceAvailable = membership?.deletionRequestedAt === null;
 
-  const [teams, dehydrated] = await Promise.all([
+  const [teams, projects, dehydrated] = await Promise.all([
     !workspaceAvailable || membership === null
       ? Promise.resolve<ShellTeam[]>([])
       : listTeamsForPrincipal(membership.principal),
+    !workspaceAvailable || membership === null
+      ? Promise.resolve<ShellProject[]>([])
+      : listProjects(membership.principal).then((rows) =>
+          rows.map(({ id, slug, name }) => ({ id, slug, name })),
+        ),
     !workspaceAvailable || membership === null
       ? Promise.resolve(null)
       : dehydratedWorkspace(membership.principal),
@@ -66,6 +71,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
         image: session.user.image ?? null,
       }}
       teams={teams}
+      projects={projects}
     >
       {children}
     </WorkspaceShell>

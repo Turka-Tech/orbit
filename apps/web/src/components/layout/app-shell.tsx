@@ -12,6 +12,7 @@ import { useHotkey } from '@/lib/keyboard/index.ts';
 import {
   buildNavigation,
   buildSidebarNav,
+  type ShellProject,
   type ShellTeam,
   type ShellUser,
   type ShellWorkspace,
@@ -26,6 +27,7 @@ export interface AppShellProps {
   readonly workspaces: readonly ShellWorkspace[];
   readonly user: ShellUser;
   readonly teams: readonly ShellTeam[];
+  readonly projects: readonly ShellProject[];
   readonly inboxCount?: number;
   readonly breadcrumbs: readonly Breadcrumb[];
   readonly actions?: ReactNode;
@@ -38,6 +40,7 @@ export function AppShell({
   workspaces,
   user,
   teams,
+  projects,
   inboxCount = 0,
   breadcrumbs,
   actions,
@@ -53,8 +56,14 @@ export function AppShell({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
-  const sections = useMemo(() => buildNavigation(teams, inboxCount), [teams, inboxCount]);
-  const sidebarNav = useMemo(() => buildSidebarNav(teams, inboxCount), [teams, inboxCount]);
+  const sections = useMemo(
+    () => buildNavigation(teams, inboxCount, projects),
+    [teams, inboxCount, projects],
+  );
+  const sidebarNav = useMemo(
+    () => buildSidebarNav(teams, inboxCount, projects),
+    [teams, inboxCount, projects],
+  );
 
   useEffect(() => {
     if (isDesktop) setDrawerOpen(false);

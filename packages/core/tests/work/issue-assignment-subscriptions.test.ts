@@ -94,7 +94,7 @@ beforeEach(async () => {
   process.env['BETTER_AUTH_SECRET'] = secret;
   await resetDatabase();
   workspace = await createWorkspace('Assignmentsubscriptions');
-  owner = await addMember(workspace, 'member', { name: 'Agent Owner' });
+  owner = await addMember(workspace, 'admin', { name: 'Agent Owner' });
   context = await verifiedAgentContext();
 });
 

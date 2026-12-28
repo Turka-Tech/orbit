@@ -35,15 +35,18 @@ mock.module('@/features/issues/quick-create.tsx', () => ({
   QuickCreateDialog: ({
     open,
     defaultAssigneeId,
+    defaultProjectId,
   }: {
     readonly open: boolean;
     readonly defaultAssigneeId: string | null;
+    readonly defaultProjectId: string | null;
   }) => {
     const deletion = useIssueDeletion();
     return open ? (
       <span
         data-testid="quick-create-probe"
         data-assignee={defaultAssigneeId ?? 'none'}
+        data-project={defaultProjectId ?? 'none'}
         data-deletion={deletion === null ? 'missing' : 'provided'}
       >
         Create issue
@@ -105,6 +108,12 @@ function Probe() {
       <span data-testid="probe">{deletion === null ? 'no provider' : 'provided'}</span>
       <button type="button" onClick={() => workspace.openQuickCreate()}>
         Open create
+      </button>
+      <button
+        type="button"
+        onClick={() => workspace.openQuickCreate(undefined, undefined, 'project_1')}
+      >
+        Open project create
       </button>
     </>
   );
@@ -207,6 +216,14 @@ describe('the issue workspace shell', () => {
     expect(screen.queryByTestId('quick-create-probe')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Open create' }));
     expect(screen.queryByTestId('quick-create-probe')).toBeNull();
+  });
+
+  it('carries the project scope into quick create', async () => {
+    mountShell(true, 'admin');
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open project create' }));
+
+    expect(screen.getByTestId('quick-create-probe')).toHaveAttribute('data-project', 'project_1');
   });
 
   it('updates sprint choices on focus after a week changes without changing cached dates', async () => {

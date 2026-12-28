@@ -705,6 +705,31 @@ describe('the new issue dialog', () => {
     expect(created.mock.calls[0]?.[0]?.['stateId']).toBeUndefined();
   });
 
+  it('opens with the project selected and a compatible team chosen', async () => {
+    workspace = buildWorkspaceWithDesign();
+    render(
+      <ToastProvider>
+        <QuickCreateDialog
+          open
+          onOpenChange={() => undefined}
+          defaultTeamId={null}
+          defaultProjectId="proj_2"
+        />
+      </ToastProvider>,
+    );
+
+    expect(screen.getByTestId('quick-create-crumb')).toHaveTextContent('DES');
+    expect(screen.getByTestId('quick-create-project')).toHaveTextContent('Brand refresh');
+
+    await userEvent
+      .setup({ pointerEventsCheck: 0 })
+      .type(screen.getByTestId('quick-create-title'), 'Improve the brand');
+    fireEvent.click(screen.getByTestId('quick-create-submit'));
+
+    await waitFor(() => expect(created).toHaveBeenCalled());
+    expect(created.mock.calls[0]?.[0]).toMatchObject({ teamId: 'team_des', projectId: 'proj_2' });
+  });
+
   it('focuses the title when it opens', () => {
     workspace = buildWorkspace();
     open();

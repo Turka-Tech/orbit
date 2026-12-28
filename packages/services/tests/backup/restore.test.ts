@@ -54,7 +54,17 @@ function findPostgresContainer(): string | undefined {
   try {
     const res = Bun.spawnSync(['docker', 'ps', '--format', '{{.ID}} {{.Image}} {{.Names}}']);
     if (res.exitCode !== 0) return undefined;
-    for (const line of res.stdout.toString().split('\n')) {
+    const containers = res.stdout
+      .toString()
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const orbitContainer = containers.find((line) => line.endsWith(' orbit-postgres'));
+    const orderedContainers =
+      orbitContainer === undefined
+        ? containers
+        : [orbitContainer, ...containers.filter((line) => line !== orbitContainer)];
+    for (const line of orderedContainers) {
       const trimmed = line.trim();
       if (trimmed.length === 0) continue;
       const parts = trimmed.split(/\s+/);

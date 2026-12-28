@@ -201,8 +201,8 @@ describe('Issue write allocation across concurrent transactions', () => {
       startsAt: new Date('2030-05-01').toISOString(),
       endsAt: new Date('2030-05-15').toISOString(),
     });
-    const first = await addMember(workspace, 'member', { name: 'Sub-Issue Owner' });
-    const second = await addMember(workspace, 'member', { name: 'Cycle Issue Owner' });
+    const first = await addMember(workspace, 'admin', { name: 'Sub-Issue Owner' });
+    const second = await addMember(workspace, 'admin', { name: 'Cycle Issue Owner' });
     const firstContext = await agentConnection(first);
     const secondContext = await agentConnection(second);
     const results = await pauseCycleTransaction(
@@ -237,7 +237,7 @@ describe('Issue write allocation across concurrent transactions', () => {
         assigneeId: null,
       })
     ).issue;
-    const owner = await addMember(workspace, 'member', {
+    const owner = await addMember(workspace, 'admin', {
       name: 'Direct child Owner',
       teamIds: [workspace.teamId, destination.team.id],
     });
@@ -271,8 +271,8 @@ describe('Issue write allocation across concurrent transactions', () => {
   });
 
   it('creates both Agents owned by different Humans after a shared Team lock releases', async () => {
-    const first = await addMember(workspace, 'member', { name: 'First Owner' });
-    const second = await addMember(workspace, 'member', { name: 'Second Owner' });
+    const first = await addMember(workspace, 'admin', { name: 'First Owner' });
+    const second = await addMember(workspace, 'admin', { name: 'Second Owner' });
     const firstContext = await agentConnection(first);
     const secondContext = await agentConnection(second);
     const concurrent = drizzle({ client: connectionPool(4), schema, casing: 'snake_case' });

@@ -139,7 +139,7 @@ describe('loadPeopleAnalytics', () => {
   it('defaults My work to the principal while listing every workspace person by name', async () => {
     const guest = await addMember(workspace, 'guest', { name: 'Zoe Guest', teamIds: [] });
     const otherTeam = await createTeam(workspace.admin, { name: 'Other', key: 'OTH' });
-    const engineer = await addMember(workspace, 'member', {
+    const engineer = await addMember(workspace, 'admin', {
       name: 'Alex Engineer',
       teamIds: [otherTeam.team.id],
     });

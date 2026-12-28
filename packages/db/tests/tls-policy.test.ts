@@ -52,6 +52,7 @@ beforeAll(async () => {
   await command([
     'openssl',
     'req',
+    '-new',
     '-x509',
     '-key',
     join(directory, 'key.pem'),

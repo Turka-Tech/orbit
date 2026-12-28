@@ -17,7 +17,7 @@ import { uploadAttachment } from '@/features/docs/upload.ts';
 import { useAutosave } from '@/features/docs/use-autosave.ts';
 import { IssuePullRequests } from '@/features/pulls/issue-pull-requests.tsx';
 import { HOTKEY_PRIORITY, ownsKeyboardLayer, useHotkey } from '@/lib/keyboard/index.ts';
-import { apiFetch, messageOf } from '@/lib/query/fetcher.ts';
+import { ApiError, apiFetch, messageOf } from '@/lib/query/fetcher.ts';
 import type { Issue, Member, Team } from '@/lib/query/schemas.ts';
 import { subscribedSchema } from '@/lib/query/schemas.ts';
 import { useComments } from '@/lib/query/use-comments.ts';
@@ -31,6 +31,7 @@ import { IssuePicker } from './issue-picker.tsx';
 import { IssueProperties } from './issue-properties.tsx';
 import { IssueRelations } from './issue-relations.tsx';
 import { PriorityGlyph } from './priority-glyph.tsx';
+import { useRecordOpenedIssue } from './recent-issues.ts';
 import { StateGlyph } from './state-glyph.tsx';
 import { SubIssues } from './sub-issues.tsx';
 import { useWorkspace } from './workspace-provider.tsx';
@@ -42,6 +43,7 @@ export interface IssueDetailViewProps {
   readonly focusCommentId?: string | null;
   readonly focusActivity?: boolean;
   readonly hotkeyPriority?: number;
+  readonly remember?: boolean;
 }
 
 export function teamIssuesPath(teams: readonly Team[], teamId: string): string {
@@ -203,6 +205,7 @@ export function IssueDetailView({
   focusCommentId = null,
   focusActivity = false,
   hotkeyPriority = HOTKEY_PRIORITY.surface,
+  remember = true,
 }: IssueDetailViewProps) {
   const { toast } = useToast();
   const router = useRouter();
@@ -210,6 +213,12 @@ export function IssueDetailView({
   const canEditIssueContent = permissionsFor(workspace.role).includes('issue:content:update');
   const detail = useIssueDetail(identifier, known);
   const issue = detail.data?.issue;
+  useRecordOpenedIssue({
+    identifier,
+    issue,
+    missing: detail.error instanceof ApiError && detail.error.status === 404,
+    enabled: remember && !detail.isPlaceholderData,
+  });
   const redirectedIdentifier = useRef<string | null>(null);
   const comments = useComments(issue?.id ?? null);
   const activityEnd = useRef<HTMLDivElement>(null);

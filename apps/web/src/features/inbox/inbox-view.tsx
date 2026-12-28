@@ -281,6 +281,7 @@ export function NotificationBody({
   canWriteDocs,
   canPublishDocs,
   onIssueDeleted,
+  remember,
   focusActivity = false,
 }: {
   readonly focusActivity?: boolean;
@@ -288,6 +289,7 @@ export function NotificationBody({
   readonly canWriteDocs: boolean;
   readonly canPublishDocs: boolean;
   readonly onIssueDeleted: () => void;
+  readonly remember: boolean;
 }) {
   const identifier = issueIdentifierFromUrl(item.url);
   if (identifier !== null) {
@@ -301,6 +303,7 @@ export function NotificationBody({
           }
           focusActivity={focusActivity}
           onDeleted={onIssueDeleted}
+          remember={remember}
         />
       </div>
     );
@@ -335,12 +338,14 @@ function NotificationDetail({
   canWriteDocs,
   canPublishDocs,
   onIssueDeleted,
+  remember,
 }: {
   readonly item: InboxItem;
   readonly onOpen: () => void;
   readonly canWriteDocs: boolean;
   readonly canPublishDocs: boolean;
   readonly onIssueDeleted: () => void;
+  readonly remember: boolean;
 }) {
   return (
     <>
@@ -389,6 +394,7 @@ function NotificationDetail({
         canWriteDocs={canWriteDocs}
         canPublishDocs={canPublishDocs}
         onIssueDeleted={onIssueDeleted}
+        remember={remember}
       />
     </>
   );
@@ -825,6 +831,7 @@ export function InboxView({
                 canWriteDocs={canWriteDocs}
                 canPublishDocs={canPublishDocs}
                 onIssueDeleted={leaveDeletedIssue}
+                remember={selectedIndex !== -1}
               />
             )}
           </section>

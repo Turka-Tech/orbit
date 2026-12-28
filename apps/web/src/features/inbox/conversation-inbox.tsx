@@ -121,10 +121,12 @@ function ConversationDetail({
   row,
   canWriteDocs,
   canPublishDocs,
+  remember,
 }: {
   readonly row: InboxConversation;
   readonly canWriteDocs: boolean;
   readonly canPublishDocs: boolean;
+  readonly remember: boolean;
 }) {
   const issue = issueIdentifierFromUrl(row.url);
   const [context, setContext] = useState(issue !== null);
@@ -190,6 +192,7 @@ function ConversationDetail({
           canPublishDocs={canPublishDocs}
           focusActivity
           onIssueDeleted={() => setContext(false)}
+          remember={remember}
         />
       ) : (
         <ConversationHistory row={row} />
@@ -465,6 +468,7 @@ export function ConversationInbox({
                 row={current}
                 canWriteDocs={canWriteDocs}
                 canPublishDocs={canPublishDocs}
+                remember={current.id === selectedId}
               />
             </>
           )}

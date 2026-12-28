@@ -37,6 +37,7 @@ export interface WorkspaceData {
   readonly ready: boolean;
   readonly now?: number;
   readonly userId: string | null;
+  readonly organizationId?: string | null;
   readonly role: OrgRole;
   readonly teams: readonly Team[];
   readonly states: readonly WorkflowState[];
@@ -122,6 +123,7 @@ export function workspaceFrom(
     ready: data !== undefined,
     now,
     userId: data?.userId ?? null,
+    organizationId: data?.organizationId ?? null,
     role: toOrgRole(data?.role),
     teams: data?.teams ?? [],
     states,

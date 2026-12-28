@@ -19,6 +19,7 @@ import { dangerMenuAction } from '@/lib/interaction.ts';
 import { formatBinding } from '@/lib/keyboard/index.ts';
 import type { Issue } from '@/lib/query/schemas.ts';
 import { useDeleteIssues } from '@/lib/query/use-issues.ts';
+import { dropRecentIssues, useRecentIssuesKey } from './recent-issues.ts';
 import { useWorkspace } from './workspace-provider.tsx';
 
 export const DELETE_ISSUE_BINDING = 'mod+shift+backspace';
@@ -63,6 +64,7 @@ export function describeDeletion(issues: readonly Issue[]): {
 export function IssueDeletionProvider({ children }: { readonly children: ReactNode }) {
   const workspace = useWorkspace();
   const remove = useDeleteIssues();
+  const recentIssuesKey = useRecentIssuesKey();
   const [request, setRequest] = useState<DeleteRequest | null>(null);
 
   const allowed = useMemo(() => canDeleteIssues(workspace.role), [workspace.role]);
@@ -83,6 +85,12 @@ export function IssueDeletionProvider({ children }: { readonly children: ReactNo
     setRequest(null);
     remove.mutate(issues, {
       onSuccess: () => {
+        if (recentIssuesKey !== null) {
+          dropRecentIssues(
+            recentIssuesKey,
+            issues.map((issue) => issue.identifier),
+          );
+        }
         onDeleted?.();
       },
     });

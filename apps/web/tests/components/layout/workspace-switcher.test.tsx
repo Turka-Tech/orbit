@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { WorkspaceSwitcher } from '@/components/layout/workspace-switcher.tsx';
+import { recentIssuesKey, recordRecentIssue } from '@/features/issues/recent-issues.ts';
 import type { ShellWorkspace } from '@/lib/navigation.ts';
 
 const push = mock();
@@ -100,6 +101,18 @@ describe('WorkspaceSwitcher', () => {
 
     expect(screen.getByTestId('workspace-option-noveum')).toHaveAttribute('aria-current', 'true');
     expect(screen.getByTestId('workspace-option-comet')).not.toHaveAttribute('aria-current');
+  });
+
+  it('forgets the recently opened issues on sign out', async () => {
+    const key = recentIssuesKey('user_1', 'org-1');
+    recordRecentIssue(key, { id: 'issue_1', identifier: 'ENG-1', title: 'Board drag' });
+    render(
+      <WorkspaceSwitcher workspace={NOVEUM} workspaces={[NOVEUM]} user={USER} collapsed={false} />,
+    );
+    await openMenu();
+    await userEvent.setup().click(screen.getByText('Sign out'));
+
+    await waitFor(() => expect(window.localStorage.getItem(key)).toBeNull());
   });
 
   it('never lists a workspace the member does not belong to', async () => {

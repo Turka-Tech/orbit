@@ -101,7 +101,11 @@ export const slackEventCallbackSchema = z.object({
   team_id: z.string().min(1).max(64),
   event: z.object({
     type: z.string().min(1).max(64),
+    user: z.string().min(1).max(64).optional(),
     channel: z.string().max(64).optional(),
+    text: z.string().max(500000).optional(),
+    ts: z.string().max(32).optional(),
+    thread_ts: z.string().max(32).optional(),
     message_ts: z.string().max(64).optional(),
     links: z
       .array(z.object({ url: z.string().max(2048), domain: z.string().max(255).optional() }))
@@ -109,6 +113,16 @@ export const slackEventCallbackSchema = z.object({
       .optional(),
   }),
 });
+
+export const slackAppMentionEventSchema = z.object({
+  type: z.literal('app_mention'),
+  user: z.string().min(1).max(64),
+  channel: z.string().min(1).max(64),
+  text: z.string().max(500000),
+  ts: z.string().min(1).max(32),
+  thread_ts: z.string().min(1).max(32).optional(),
+});
+export type SlackAppMentionEvent = z.infer<typeof slackAppMentionEventSchema>;
 
 export const slackEventSchema = z.discriminatedUnion('type', [
   slackUrlVerificationSchema,

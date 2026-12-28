@@ -53,7 +53,7 @@ function slackManifest(origin: string): string {
         },
         event_subscriptions: {
           request_url: `${origin}/api/webhooks/slack`,
-          bot_events: ['link_shared'],
+          bot_events: ['app_mention', 'link_shared'],
         },
         socket_mode_enabled: false,
         token_rotation_enabled: false,
@@ -136,7 +136,7 @@ export function deploymentGuides(
       title: 'Set up the Slack app',
       steps: [
         ...addressStep,
-        'Create a Slack app using the generated manifest. It includes the bot scopes, OAuth redirect, HTTP Events API URL, message shortcut, interaction URL, link_shared event and your Orbit unfurl domain. Socket Mode, slash commands and app-level tokens are not needed.',
+        'Create a Slack app using the generated manifest. It includes the bot scopes, OAuth redirect, HTTP Events API URL, message shortcut, interaction URL, app_mention and link_shared events, and your Orbit unfurl domain. Socket Mode and app-level tokens are not needed.',
         'Open Basic Information > App Credentials in Slack. Copy the Client ID, Client Secret and Signing Secret into SLACK_CLIENT_ID, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET in the hosting environment. Keep SLACK_ENABLED=false while preparing the deployment.',
         'If people will connect other Slack workspaces, activate public distribution in Slack. A private app can only be installed in its development workspace.',
         'After applying migrations and configuring the app, set SLACK_ENABLED=true and redeploy. This makes Slack available to every Orbit workspace. Return to Slack to verify the Events API URL; retry verification after enabling if Slack could not reach it during app creation.',

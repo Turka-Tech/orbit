@@ -135,6 +135,8 @@ https://orbit.example.com/api/integrations/slack/callback
 
 Request these Bot Token Scopes:
 
+- `commands`
+- `app_mentions:read`
 - `channels:read`
 - `channels:history`
 - `groups:read`
@@ -158,10 +160,11 @@ Enable Interactivity and set its request URL to:
 https://orbit.example.com/api/webhooks/slack/interactions
 ```
 
-Subscribe the bot to `link_shared` and add only your Orbit deployment hostname,
-such as `orbit.example.com`, under Link unfurling. Slack requires an app
-reinstall when unfurl domains change. Use Slack's HTTP Events API, not Socket
-Mode. The manifest also registers the **Create Orbit task** message shortcut.
+Subscribe the bot to `app_mention` and `link_shared`, and add only your Orbit
+deployment hostname, such as `orbit.example.com`, under Link unfurling. Slack
+requires an app reinstall when scopes or unfurl domains change. Use Slack's HTTP
+Events API, not Socket Mode. The manifest also registers the **Create Orbit
+task** message shortcut.
 
 Activate public distribution in Slack before enabling Orbit's global gate. A
 private Slack app can be installed only in its development workspace, so public
@@ -180,22 +183,27 @@ OAuth.
 3. Deploy the Slack-capable code while the global gate remains false. Verify
    the deployment and migration before changing Slack's public availability.
 4. Configure the OAuth redirect URL, bot scopes, Events API request URL,
-   Interactivity request URL, message shortcut, `link_shared` subscription, and
-   unfurl domain in Slack. Reinstall the app if Slack requires it after a scope
-   or domain change, then activate public distribution.
+   Interactivity request URL, message shortcut, `app_mention` and `link_shared`
+   subscriptions, and unfurl domain in Slack. Reinstall the app if Slack
+   requires it after a scope or domain change, then activate public
+   distribution.
 5. Set `SLACK_ENABLED=true` and redeploy. This enables Slack for every current
    and future Orbit organization, so treat it as a global release rather than a
    workspace-specific setting.
 6. As a manager in a test Orbit organization, complete OAuth from **Settings**,
    **Integrations**. Invite the Orbit app to a controlled Slack channel. From a
-   message menu, choose **Create Orbit task** and confirm the task reply appears
-   in the source thread. Also test an outbound notification and an issue-link
-   unfurl before announcing support.
+   message menu, choose **Create Orbit task**, then in an existing thread reply
+   with `@Orbit create task`. Confirm both task replies appear in the source
+   thread. Also test an outbound notification and an issue-link unfurl before
+   announcing support.
 
 ### Create a task from a Slack message
 
-Orbit uses Slack's **Create Orbit task** message shortcut. The selected message
-and its full thread become the task description. Orbit uses the channel name as
+Orbit supports Slack's **Create Orbit task** message shortcut and the
+`@Orbit create task` thread command. The selected message and its full thread,
+or the root message and replies for the thread command, become the task
+description. Standard Slack emoji shortcodes become Unicode emoji in task titles
+and descriptions. The command reply itself is excluded. Orbit uses the channel name as
 the project name and creates or reuses that project when the first task is
 saved. If the creator can access one team, Orbit creates the task directly. If
 they can access multiple teams, Orbit opens a form with the first team selected

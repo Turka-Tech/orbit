@@ -1,5 +1,6 @@
 export const SLACK_BOT_SCOPES = [
   'commands',
+  'app_mentions:read',
   'channels:read',
   'channels:history',
   'groups:read',

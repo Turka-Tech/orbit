@@ -6,13 +6,18 @@ import {
   verifySlackSignature,
 } from '@orbit/services';
 import { randomUUIDv7 } from '@orbit/shared/utils';
-import { slackEventSchema } from '@orbit/shared/validators';
+import {
+  type SlackAppMentionEvent,
+  slackAppMentionEventSchema,
+  slackEventSchema,
+} from '@orbit/shared/validators';
 import {
   slackIntegrationEnabledForOrganization,
   slackIntegrationUnavailable,
   slackRolloutConfigured,
 } from '@/lib/integrations/slack-capability.ts';
 import { scheduleSlackEventProcessing } from '@/lib/integrations/slack-event-scheduler.ts';
+import { handleSlackAppMention } from '@/lib/integrations/slack-task-capture.ts';
 
 const SIGNATURE_HEADER = 'x-slack-signature';
 const TIMESTAMP_HEADER = 'x-slack-request-timestamp';
@@ -45,6 +50,19 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ challenge: event.challenge });
   }
 
+  if (event.event.type === 'app_mention') {
+    const mention = slackAppMentionEventSchema.safeParse(event.event);
+    if (!mention.success) return Response.json({ ok: true });
+    const claim = await claimSlackEvent(event.event_id, event.event.type);
+    if (claim instanceof Response) return claim;
+    const appUrl = process.env['NEXT_PUBLIC_APP_URL'] ?? 'http://localhost:3000';
+    scheduleSlackEventProcessing(
+      async () =>
+        await processAppMention(claim, event.team_id, event.event_id, mention.data, appUrl),
+    );
+    return Response.json({ ok: true });
+  }
+
   if (event.event.type === 'link_shared') {
     const claim = await claimSlackEvent(event.event_id, event.event.type);
     if (claim instanceof Response) return claim;
@@ -61,6 +79,32 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ ok: true });
   }
   return Response.json({ ok: true });
+}
+
+async function processAppMention(
+  claim: SlackEventClaim,
+  slackTeamId: string,
+  eventId: string,
+  event: SlackAppMentionEvent,
+  appUrl: string,
+): Promise<void> {
+  try {
+    await handleSlackAppMention({ eventId, slackTeamId, event }, appUrl);
+    await db
+      .update(schema.webhookDelivery)
+      .set({ status: 'processed', error: null })
+      .where(deliveryClaimMatch(claim));
+  } catch {
+    try {
+      await db
+        .update(schema.webhookDelivery)
+        .set({ status: 'failed', error: 'Slack app mention processing failed.' })
+        .where(deliveryClaimMatch(claim));
+    } catch {
+      console.error('[orbit] slack app mention failure finalization failed');
+    }
+    console.error('[orbit] slack app mention processing failed');
+  }
 }
 
 interface SlackEventClaim {

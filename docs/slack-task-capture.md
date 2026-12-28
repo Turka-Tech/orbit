@@ -5,12 +5,16 @@ Orbit task, how setup works, and where the flow lives in the code.
 
 ## What the user sees
 
-In Slack, a user opens a message's menu and chooses **Create Orbit task**. Orbit
-reads the selected message and its thread, chooses the Slack channel's Orbit
-project, asks for a team only when the user has more than one team to choose
-from, and creates the task. Orbit then replies in the original Slack thread.
+In Slack, a user can open a message's menu and choose **Create Orbit task**, or
+reply in an existing thread with `@Orbit create task`. The menu captures the
+selected message and its thread. The mention command captures the thread's root
+message and replies, excluding the command itself. Orbit chooses the Slack
+channel's project, asks for a team only when the user has multiple teams, and
+replies with the result in that thread. Standard Slack emoji shortcodes become
+Unicode emoji in task titles and descriptions.
 
-The action is a Slack message shortcut. `Ctrl+K` is not part of this feature.
+The message menu is a Slack message shortcut. The mention command uses Slack's
+`app_mention` event. `Ctrl+K` is not part of this feature.
 
 ## The project and team are different things
 
@@ -191,8 +195,8 @@ hostname in all three URLs, such as `https://orbit.example.com`.
 2. Open **Event Subscriptions**. Turn on **Enable Events**. Put only the URL
    ending in `/api/webhooks/slack` into **Request URL**. Save it. Slack should
    verify the address while Orbit is reachable and `SLACK_ENABLED=true`. Under
-   **Subscribe to bot events**, confirm `link_shared` is present. The generated
-   manifest normally adds it.
+   **Subscribe to bot events**, confirm `app_mention` and `link_shared` are
+   present. The generated manifest normally adds both.
 3. Open **Interactivity & Shortcuts**. Turn on **Enable Interactivity**. Put
    only the URL ending in `/api/webhooks/slack/interactions` into **Request
    URL**, then save it. Under **Shortcuts**, confirm the **Create Orbit task**
@@ -215,6 +219,7 @@ Bot Token Scopes under **OAuth & Permissions → Scopes**:
 
 ```text
 commands
+app_mentions:read
 channels:read
 channels:history
 groups:read
@@ -287,20 +292,22 @@ Keep the ngrok tunnel running while testing. Slack cannot reach
 7. In Slack **OAuth & Permissions**, add the generated callback URL if missing.
    In **Event Subscriptions**, set and verify the generated Events API URL. In
    **Interactivity & Shortcuts**, set the generated interaction URL. Confirm
-   **Create Orbit task** is listed as a message shortcut.
+   **Create Orbit task** is listed as a message shortcut and the bot is
+   subscribed to `app_mention` and `link_shared`.
 8. In Orbit, open
    `https://<current-ngrok-host>/settings/integrations?provider=slack` and
    choose **Add to Slack**. Authorize the Slack development workspace.
 9. In a Slack test channel, choose **Agents & apps → Add apps** and add Orbit.
    Make sure your Slack email matches your verified Orbit email and you have
    joined the Orbit workspace.
-10. Open a test message's context menu and choose **Create Orbit task**. A
-    clear title and one accessible team should create directly. A missing
-    title or multiple available teams should open the task form.
+10. Open a test message's context menu and choose **Create Orbit task**. Then
+    reply to a message in a test thread with `@Orbit create task`. A clear title
+    and one accessible team should create directly. A missing title or multiple
+    available teams should show an **Add task details** button in the thread.
 11. Check the reply in the original message's thread. A success reply has
     **Copy URL** and **View task**. A failure should also produce a thread
     reply. Open the task and check its channel-named project, team, initial
-    status, creator, and assignee.
+    status, creator, assignee, and formatted Slack transcript.
 
 When a temporary ngrok hostname changes, update both Orbit URL variables,
 restart Orbit, and update all three Slack URLs. Recheck the Events API
@@ -362,27 +369,30 @@ of Git and shell history.
 
 ## Capture flow from start to finish
 
-1. **A user starts capture.** They open a Slack message menu and choose
-   **Create Orbit task**. Slack sends Orbit the Slack workspace, channel, user,
-   selected message, thread timestamp, and a short-lived trigger ID.
-2. **Orbit verifies the request.** The interaction route checks Slack's request
-   signature and validates the payload. It finds the Orbit integration for that
-   Slack workspace.
+1. **A user starts capture.** They either choose **Create Orbit task** from a
+   message menu or reply in an existing thread with `@Orbit create task`. The
+   shortcut includes a short-lived trigger ID. The mention event includes the
+   Slack workspace, channel, user, message timestamp, and thread timestamp.
+2. **Orbit verifies the request.** The interaction or Events API route checks
+   Slack's request signature and validates the payload. It finds the Orbit
+   integration for that Slack workspace.
 3. **Orbit identifies the creator.** Orbit asks Slack for the user's profile and
    looks for an active human Orbit workspace member with the same verified
    email. If no account matches, Orbit saves a failed capture and replies in the
    source thread with instructions to sign in and verify the matching email.
 4. **Orbit checks team access and the title.** With one accessible team and a
    usable title, Orbit can continue without asking the user anything. A title
-   suggestion comes from the first line of the selected message, with mentions
-   and Slack links removed. If the title is empty or the user has multiple
-   accessible teams, Orbit opens a form. The first accessible team is selected
-   by default when a team choice is needed.
+   suggestion comes from the root message, with mentions and Slack links
+   removed. If the title is empty or the user has multiple accessible teams,
+   Orbit replies in the thread with an **Add task details** button. Clicking it
+   opens the form. The first accessible team is selected by default when a team
+   choice is needed.
 5. **The user completes the form if shown.** The form asks for a task title and,
    when needed, a team. Closing the form cancels capture and creates no task.
 6. **Orbit reads the thread.** Orbit loads the thread's messages, authors, and
-   attachment names. It adds the selected message if Slack's thread response did
-   not include it. Orbit also tries to add a link to the selected Slack message.
+   attachment names. It excludes the `@Orbit create task` command and adds the
+   root message if Slack's thread response did not include it. Orbit also tries
+   to add a link to the root Slack message.
 7. **Orbit determines the assignee.** Mentions in the selected message are
    checked in order. Orbit assigns the first mentioned person who maps to an
    active Orbit member with access to the selected team. Orbit currently

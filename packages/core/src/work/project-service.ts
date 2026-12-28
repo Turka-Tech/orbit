@@ -302,9 +302,30 @@ export async function updateProject(
   input: unknown,
 ): Promise<{ project: ProjectRow; actions: SyncAction[] }> {
   assertCan(principal, 'project:manage');
+  return await updateProjectWithPermission(principal, projectId, input);
+}
+
+export async function updateSlackProject(
+  principal: Principal,
+  projectId: string,
+  input: unknown,
+  executor: Transaction,
+): Promise<{ project: ProjectRow; actions: SyncAction[] }> {
+  assertCan(principal, 'slack:task:capture');
+  return await updateProjectWithPermission(principal, projectId, input, executor);
+}
+
+async function updateProjectWithPermission(
+  principal: Principal,
+  projectId: string,
+  input: unknown,
+  executor?: Transaction,
+): Promise<{ project: ProjectRow; actions: SyncAction[] }> {
   const parsed = projectUpdateSchema.parse(input);
 
-  return await db.transaction(async (tx) => {
+  const perform = async (
+    tx: Transaction,
+  ): Promise<{ project: ProjectRow; actions: SyncAction[] }> => {
     await lockProjectForMutation(tx, principal, projectId);
     const previousReach =
       parsed.teamIds === undefined
@@ -367,7 +388,10 @@ export async function updateProject(
               }),
             ],
     };
-  });
+  };
+
+  if (executor !== undefined) return await perform(executor);
+  return await db.transaction(perform);
 }
 
 export async function archiveProject(

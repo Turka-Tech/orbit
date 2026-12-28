@@ -1,11 +1,11 @@
-import { and, db, eq, schema, sql } from '@orbit/db';
+import { and, db, eq, schema, sql, type Transaction } from '@orbit/db';
 import { conflict } from '@orbit/shared/errors';
 import type { SyncAction } from '@orbit/shared/events';
 import type { Principal } from '@orbit/shared/policy';
 import { issueUrl, randomUUIDv7 } from '@orbit/shared/utils';
 import { z } from 'zod';
 import { type CreatedIssue, createSlackIssue } from './issue-service.ts';
-import { createSlackProject } from './project-service.ts';
+import { createSlackProject, updateSlackProject } from './project-service.ts';
 
 const captureInputSchema = z.object({
   principal: z.object({
@@ -37,6 +37,42 @@ export interface SlackCapturedIssue {
   readonly projectId: string;
 }
 
+async function repairPrivateChannelProjectName(
+  tx: Transaction,
+  principal: Principal,
+  parsed: z.infer<typeof captureInputSchema>,
+  channelProject: {
+    readonly projectId: string;
+    readonly channelName: string;
+    readonly projectName: string;
+  },
+): Promise<SyncAction[]> {
+  if (channelProject.channelName !== 'privategroup' || parsed.channelName === 'privategroup') {
+    return [];
+  }
+  const actions: SyncAction[] = [];
+  if (channelProject.projectName === 'privategroup') {
+    const renamedProject = await updateSlackProject(
+      principal,
+      channelProject.projectId,
+      { name: parsed.channelName },
+      tx,
+    );
+    actions.push(...renamedProject.actions);
+  }
+  await tx
+    .update(schema.slackChannelProject)
+    .set({ channelName: parsed.channelName, updatedAt: new Date() })
+    .where(
+      and(
+        eq(schema.slackChannelProject.integrationId, parsed.integrationId),
+        eq(schema.slackChannelProject.channelId, parsed.channelId),
+        eq(schema.slackChannelProject.organizationId, principal.organizationId),
+      ),
+    );
+  return actions;
+}
+
 export async function createSlackCapturedIssue(input: unknown): Promise<SlackCapturedIssue> {
   const parsed = captureInputSchema.parse(input);
   const principal: Principal = parsed.principal;
@@ -60,8 +96,13 @@ export async function createSlackCapturedIssue(input: unknown): Promise<SlackCap
     const lockKey = `${parsed.integrationId}:${parsed.channelId}`;
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
     const [channelProject] = await tx
-      .select({ projectId: schema.slackChannelProject.projectId })
+      .select({
+        projectId: schema.slackChannelProject.projectId,
+        channelName: schema.slackChannelProject.channelName,
+        projectName: schema.project.name,
+      })
       .from(schema.slackChannelProject)
+      .innerJoin(schema.project, eq(schema.project.id, schema.slackChannelProject.projectId))
       .where(
         and(
           eq(schema.slackChannelProject.integrationId, parsed.integrationId),
@@ -85,6 +126,11 @@ export async function createSlackCapturedIssue(input: unknown): Promise<SlackCap
         channelName: parsed.channelName,
         projectId,
       });
+    }
+    if (channelProject !== undefined) {
+      projectActions.push(
+        ...(await repairPrivateChannelProjectName(tx, principal, parsed, channelProject)),
+      );
     }
     if (projectId === undefined || projectId.length === 0) {
       throw conflict('The Slack channel project is unavailable.');

@@ -16,6 +16,8 @@ export interface PickerItem {
   readonly id: string;
   readonly label: string;
   readonly linked: boolean;
+  readonly disabled?: boolean;
+  readonly statusLabel?: string;
 }
 
 export interface IntegrationPickerProps {
@@ -29,7 +31,11 @@ export interface IntegrationPickerProps {
   readonly isError: boolean;
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
+  readonly isRefreshing?: boolean;
+  readonly emptyMessage?: string;
+  readonly noResultsMessage?: string;
   readonly onLoadMore: () => void;
+  readonly onRefresh?: () => void;
   readonly teams: readonly IntegrationTeam[];
   readonly allowWorkspace?: boolean;
   readonly submitLabel: string;
@@ -47,7 +53,11 @@ export function IntegrationPicker({
   isError,
   hasNextPage,
   isFetchingNextPage,
+  isRefreshing = false,
+  emptyMessage = 'No items are available.',
+  noResultsMessage = 'Nothing matches your search.',
   onLoadMore,
+  onRefresh,
   teams,
   allowWorkspace = false,
   submitLabel,
@@ -89,35 +99,48 @@ export function IntegrationPicker({
   const renderBody = () => {
     if (isError) {
       return (
-        <li className="px-3 py-2.5 text-danger text-xs">
-          Could not load the list. Try again shortly.
+        <li className="flex items-center justify-between gap-2 px-3 py-2.5 text-danger text-xs">
+          <span>Could not load the list. Try again shortly.</span>
+          {onRefresh === undefined ? null : (
+            <Button variant="ghost" size="sm" disabled={isRefreshing} onClick={onRefresh}>
+              Retry
+            </Button>
+          )}
         </li>
       );
     }
     if (isLoading) return <li className="px-3 py-2.5 text-faint text-xs">Loading…</li>;
     if (filtered.length === 0) {
-      return <li className="px-3 py-2.5 text-faint text-xs">Nothing matches your search.</li>;
+      return (
+        <li className="px-3 py-2.5 text-faint text-xs">
+          {items.length === 0 || search.trim().length === 0 ? emptyMessage : noResultsMessage}
+        </li>
+      );
     }
     return filtered.map((item) => (
       <li key={item.id}>
         <button
           type="button"
-          disabled={item.linked}
+          disabled={item.linked || item.disabled === true}
           aria-pressed={selectedId === item.id}
           onClick={() => setSelectedId(item.id)}
           className={`flex w-full items-center justify-between gap-3 border-border border-b px-3 py-2 text-left last:border-b-0 disabled:cursor-not-allowed ${
             selectedId === item.id ? 'bg-surface-2' : ''
-          } ${item.linked ? 'text-faint' : 'text-text hover:bg-surface-2'}`}
+          } ${item.linked || item.disabled ? 'text-faint' : 'text-text hover:bg-surface-2'}`}
         >
           <span className="truncate text-dense">{item.label}</span>
-          {item.linked ? <span className="text-2xs text-faint">Linked</span> : null}
+          {item.linked || item.disabled ? (
+            <span className="shrink-0 text-2xs text-faint">
+              {item.linked ? 'Linked' : (item.statusLabel ?? 'Unavailable')}
+            </span>
+          ) : null}
         </button>
       </li>
     ));
   };
 
   const submit = async () => {
-    if (selected === null) return;
+    if (selected === null || selected.linked || selected.disabled) return;
     setSubmitting(true);
     try {
       await onSubmit(selected, allowWorkspace && teamId === '' ? null : teamId);
@@ -142,6 +165,14 @@ export function IntegrationPicker({
           aria-label="Search"
           onChange={(event) => setSearch(event.target.value)}
         />
+
+        {onRefresh === undefined ? null : (
+          <div className="flex justify-end">
+            <Button variant="ghost" size="sm" disabled={isRefreshing} onClick={onRefresh}>
+              {isRefreshing ? 'Refreshing channels…' : 'Refresh channels'}
+            </Button>
+          </div>
+        )}
 
         <ul
           className="flex max-h-72 flex-col overflow-y-auto rounded-lg border border-border"
@@ -178,7 +209,13 @@ export function IntegrationPicker({
           <Button
             variant="primary"
             size="sm"
-            disabled={selected === null || submitting || (!allowWorkspace && teamId === '')}
+            disabled={
+              selected === null ||
+              selected.linked ||
+              selected.disabled === true ||
+              submitting ||
+              (!allowWorkspace && teamId === '')
+            }
             onClick={submit}
           >
             {submitLabel}

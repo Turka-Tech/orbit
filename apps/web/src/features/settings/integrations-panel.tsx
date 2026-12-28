@@ -1,6 +1,7 @@
 'use client';
 
 import { slackMemberSyncResultSchema } from '@orbit/shared/validators';
+import { CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -11,22 +12,10 @@ import { cn } from '@/lib/cn.ts';
 import { tabHover } from '@/lib/interaction.ts';
 import { GithubPanel } from './github-panel.tsx';
 import { IntegrationCard } from './integration-card.tsx';
-import { IntegrationPicker, type PickerItem } from './integration-picker.tsx';
 import { type IntegrationProvider, integrationProvider } from './integration-provider.ts';
-import type {
-  ConnectedChannel,
-  IntegrationSettings,
-  IntegrationTeam,
-  SlackIntegrationSettings,
-} from './integrations-data.ts';
+import type { IntegrationSettings, SlackIntegrationSettings } from './integrations-data.ts';
 import { type McpConnection, McpPanel } from './mcp-panel.tsx';
 import { SlackDeliveryHealth } from './slack-delivery-health.tsx';
-import { type PickerChannel, useChannelSearch } from './use-integration-lists.ts';
-
-function teamName(teams: readonly IntegrationTeam[], teamId: string | null): string {
-  if (teamId === null) return 'Workspace-wide';
-  return teams.find((team) => team.id === teamId)?.name ?? 'Unknown team';
-}
 
 export interface IntegrationsPanelProps {
   readonly provider?: IntegrationProvider;
@@ -256,93 +245,6 @@ function ConnectCta({
   return <ConnectLink href={href} label={label} variant={variant} />;
 }
 
-function LinkedChannelRow({
-  channel,
-  teams,
-  canManage,
-  onCall,
-}: {
-  channel: ConnectedChannel;
-  teams: readonly IntegrationTeam[];
-  canManage: boolean;
-  onCall: CallFn;
-}) {
-  return (
-    <li className="flex items-center justify-between gap-3 border-border border-b px-3 py-2.5 last:border-b-0">
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-dense text-text">#{channel.channelName}</span>
-        <span className="text-2xs text-faint">{teamName(teams, channel.teamId)}</span>
-      </span>
-      {canManage ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() =>
-            onCall('/api/integrations/slack', 'POST', {
-              action: 'disconnect',
-              channelId: channel.channelId,
-            })
-          }
-        >
-          Disconnect
-        </Button>
-      ) : null}
-    </li>
-  );
-}
-
-function ChannelPicker({
-  open,
-  onOpenChange,
-  settings,
-  onCall,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  settings: SlackIntegrationSettings;
-  onCall: CallFn;
-}) {
-  const query = useChannelSearch(open);
-  const connectedIds = new Set(settings.channels.map((channel) => channel.channelId));
-  const byId = new Map<string, PickerChannel>();
-  for (const page of query.data?.pages ?? []) {
-    for (const channel of page.channels) {
-      if (!byId.has(channel.channelId)) byId.set(channel.channelId, channel);
-    }
-  }
-  const items: PickerItem[] = [...byId.values()].map((channel) => ({
-    id: channel.channelId,
-    label: `#${channel.channelName}`,
-    linked: connectedIds.has(channel.channelId),
-  }));
-
-  return (
-    <IntegrationPicker
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Connect a channel"
-      description="Choose where Orbit sends notifications and previews links. Message task capture only needs Orbit invited in Slack."
-      searchPlaceholder="Search channels…"
-      items={items}
-      isLoading={query.isLoading}
-      isError={query.isError}
-      hasNextPage={query.hasNextPage}
-      isFetchingNextPage={query.isFetchingNextPage}
-      onLoadMore={() => query.fetchNextPage()}
-      teams={settings.teams}
-      allowWorkspace
-      submitLabel="Connect"
-      onSubmit={async (item, teamId) => {
-        await onCall('/api/integrations/slack', 'POST', {
-          action: 'connect',
-          channelId: item.id,
-          teamId,
-        });
-      }}
-    />
-  );
-}
-
 function SlackSection({
   settings,
   canManage,
@@ -356,7 +258,6 @@ function SlackSection({
   onError: (message: string | null) => void;
   onSyncSuccess: () => void;
 }) {
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
 
@@ -382,88 +283,30 @@ function SlackSection({
   return (
     <IntegrationCard
       title="Slack"
-      description="Create tasks from Slack messages and get each result in its source thread. Channel mappings are only for notifications and link previews."
+      description="Create tasks from Slack messages and get each result in its source thread."
       status={<ConnectionBadge connected={settings.slackHasToken} />}
     >
       {settings.slackHasToken ? (
         <div className="flex flex-col gap-2.5">
-          <SlackTaskCaptureGuide />
+          <SlackConnectedOverview />
           <SlackDeliveryHealth settings={settings} />
-          <section className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:p-4">
-            <div>
-              <h4 className="font-medium text-dense text-text">Notifications and link previews</h4>
-              <p className="mt-1 text-faint text-xs">
-                Connect a channel here only if Orbit should send notifications or preview task links
-                there. This does not control message task capture.
-              </p>
-            </div>
-            <ul className="flex flex-col overflow-hidden rounded-lg border border-border">
-              {settings.channels.length === 0 ? (
-                <li className="px-3 py-2.5 text-faint text-xs">
-                  No notification channels connected yet.
-                </li>
-              ) : (
-                settings.channels.map((channel) => (
-                  <LinkedChannelRow
-                    key={channel.channelId}
-                    channel={channel}
-                    teams={settings.teams}
-                    canManage={canManage}
-                    onCall={onCall}
-                  />
-                ))
-              )}
-            </ul>
-            {canManage ? (
-              <div className="flex flex-wrap gap-2">
-                <Button variant="primary" size="sm" onClick={() => setPickerOpen(true)}>
-                  Connect a channel
-                </Button>
-                {settings.memberSync.ready ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    aria-disabled={syncing}
-                    onClick={syncMembers}
-                  >
-                    {syncing ? 'Syncing Slack members' : 'Sync Slack members'}
-                  </Button>
-                ) : null}
-                <ConnectCta
-                  canManage={canManage}
-                  enabled={settings.slackConnectEnabled}
-                  href="/api/integrations/slack/start"
-                  label="Reconnect Slack"
-                  variant="secondary"
-                  pendingHint="Ask the server operator to finish configuring the Slack app before reconnecting."
-                />
-              </div>
-            ) : null}
-          </section>
-          <section className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-3">
-            <h4 className="font-medium text-dense text-text">Slack account matching</h4>
-            <p className="text-faint text-xs">
-              {settings.memberSync.mapped} of {settings.memberSync.eligible} workspace members
-              matched by email for notifications. Task capture links an active Orbit account on
-              first use, after that person signs in with the same verified email.
-            </p>
-            {settings.memberSync.ready ? null : (
-              <p className="text-muted text-xs">Reconnect Slack to enable workspace member sync.</p>
-            )}
-            {syncStatus === null ? null : (
-              <p role="status" className="text-success text-xs">
-                {syncStatus}
-              </p>
-            )}
-          </section>
-          {canManage ? (
-            <ChannelPicker
-              open={pickerOpen}
-              onOpenChange={setPickerOpen}
-              settings={settings}
-              onCall={onCall}
+          <div className="flex flex-wrap gap-2">
+            <ConnectCta
+              canManage={canManage}
+              enabled={settings.slackConnectEnabled}
+              href="/api/integrations/slack/start"
+              label="Reconnect Slack"
+              variant="secondary"
+              pendingHint="Ask the server operator to finish configuring the Slack app before reconnecting."
             />
-          ) : null}
+          </div>
+          <SlackMemberSyncCard
+            memberSync={settings.memberSync}
+            canManage={canManage}
+            syncing={syncing}
+            syncStatus={syncStatus}
+            onSync={syncMembers}
+          />
         </div>
       ) : (
         <ConnectCta
@@ -481,31 +324,152 @@ function SlackSection({
   );
 }
 
-function SlackTaskCaptureGuide() {
+function SlackMemberSyncCard({
+  memberSync,
+  canManage,
+  syncing,
+  syncStatus,
+  onSync,
+}: {
+  memberSync: SlackIntegrationSettings['memberSync'];
+  canManage: boolean;
+  syncing: boolean;
+  syncStatus: string | null;
+  onSync: () => void;
+}) {
+  const matched = Math.min(memberSync.mapped, memberSync.eligible);
+  const percentage =
+    memberSync.eligible === 0
+      ? 0
+      : Math.min(100, Math.round((matched / memberSync.eligible) * 100));
+  const description = memberSyncDescription(memberSync.eligible, matched);
+
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 p-3 sm:p-4">
-      <div>
-        <h4 className="font-medium text-dense text-text">Create a task from a message</h4>
-        <p className="mt-1 text-faint text-xs">
-          Add Orbit to the Slack channel, then use the message menu. Orbit captures the thread and
-          replies with the result.
+    <section className="flex flex-col gap-2.5 rounded-lg bg-surface-2 p-3 sm:p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h4 className="font-medium text-dense text-text">Slack account matching</h4>
+          <p className="mt-1 text-faint text-xs">
+            Match Orbit members to Slack by their verified email address.
+          </p>
+        </div>
+        {canManage && memberSync.ready ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={syncing}
+            aria-busy={syncing}
+            onClick={onSync}
+          >
+            {syncing ? (
+              <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
+            )}
+            {syncing ? 'Syncing Slack members' : 'Sync Slack members'}
+          </Button>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="font-medium text-dense text-text">
+          {memberSync.mapped} of {memberSync.eligible} workspace members matched by email for
+          notifications and task assignees.
+        </span>
+        <span className="text-faint text-xs">{description}</span>
+      </div>
+      <div
+        className="h-1.5 overflow-hidden rounded-full bg-border"
+        role="progressbar"
+        aria-label="Slack member matches"
+        aria-valuemin={0}
+        aria-valuemax={Math.max(memberSync.eligible, 1)}
+        aria-valuenow={matched}
+      >
+        <div className="h-full rounded-full bg-accent" style={{ width: `${percentage}%` }} />
+      </div>
+      {memberSync.members.length === 0 ? null : (
+        <div className="flex flex-col gap-1.5">
+          <h5 className="font-medium text-dense text-text">Workspace members</h5>
+          <ul
+            aria-label="Workspace member Slack matches"
+            className="flex max-h-56 flex-col overflow-y-auto rounded-md border border-border bg-surface"
+          >
+            {memberSync.members.map((member) => (
+              <li
+                key={member.userId}
+                className="flex items-center justify-between gap-3 border-border border-b px-3 py-2 last:border-b-0"
+              >
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-dense text-text">{member.name}</span>
+                  <span className="truncate text-2xs text-faint">{member.email}</span>
+                </span>
+                <span
+                  className={cn(
+                    'max-w-48 shrink-0 truncate text-right text-2xs',
+                    member.slackDisplayName === null ? 'text-muted' : 'text-success',
+                  )}
+                >
+                  {slackMemberMatchLabel(member.slackDisplayName)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {memberSync.ready ? null : (
+        <p className="text-muted text-xs">Reconnect Slack to enable member sync.</p>
+      )}
+      {syncStatus === null ? null : (
+        <p role="status" className="text-success text-xs">
+          {syncStatus}
         </p>
+      )}
+    </section>
+  );
+}
+
+function memberSyncDescription(eligible: number, matched: number): string {
+  if (eligible === 0) return 'No workspace members to match yet.';
+  const unmatched = Math.max(eligible - matched, 0);
+  if (unmatched === 0) return 'All workspace members have a Slack match.';
+  return `${unmatched} need an active Slack account with the same verified email.`;
+}
+
+function slackMemberMatchLabel(displayName: string | null): string {
+  if (displayName === null) return 'No Slack match';
+  return displayName.trim().length === 0 ? 'Matched in Slack' : `Slack: ${displayName}`;
+}
+
+function SlackConnectedOverview() {
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2 p-3 sm:p-4">
+      <div className="flex items-start gap-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-success">
+          <CheckCircle2 className="size-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h4 className="font-medium text-dense text-text">Slack is ready for task capture</h4>
+          <p className="mt-1 text-faint text-xs">
+            Add Orbit to the Slack channels where people should create tasks. Channel access is
+            managed in Slack.
+          </p>
+        </div>
       </div>
       <ol className="grid gap-2 sm:grid-cols-3">
         <SlackSetupStep
           number="1"
-          title="Open the message menu"
-          description="Choose Create Orbit task on a message in a channel where Orbit is present."
+          title="Add Orbit in Slack"
+          description="Open the channel, choose Agents & apps → Add apps, then add Orbit. Private channels need an invite too."
         />
         <SlackSetupStep
           number="2"
-          title="Review only if needed"
-          description="One team and a clear title create directly. Missing titles or multiple teams open a form."
+          title="Create from a message"
+          description="Open the message menu and choose Create Orbit task. Review a form only when details need a choice."
         />
         <SlackSetupStep
           number="3"
-          title="Follow the thread reply"
-          description="The task uses the channel project and the selected team's initial status."
+          title="Get the thread result"
+          description="Orbit replies in the original thread with the task link or a clear failure message."
         />
       </ol>
     </section>

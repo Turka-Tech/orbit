@@ -28,37 +28,54 @@ reuses it by Slack channel ID. The project name comes from the channel name at
 that first capture. Renaming the Slack channel does not currently rename its
 Orbit project.
 
-## Setup, once per Orbit deployment and Slack workspace
+## Setup overview
 
-Slack setup has three scopes:
+| Work | Where | How often |
+| --- | --- | --- |
+| Apply the database migration and configure Orbit's public URL and Slack credentials | Database and Orbit deployment environment | Once per Orbit deployment, then for each release that changes schema or configuration |
+| Add the Slack callback and request URLs and install the Slack app | Slack app dashboard and Orbit | Slack app settings once per Orbit hostname; authorize once per Orbit workspace |
+| Add Orbit to a Slack channel | Slack channel | Once per channel |
+| Sign in and join the connected Orbit workspace | Orbit | Each person who will create tasks |
 
-- **Once for an Orbit deployment:** configure the database, public URL, Slack
-  app credentials, and Slack request URLs.
-- **Once for each Slack workspace:** an Orbit admin authorizes the Slack app
-  from Orbit.
-- **Once for each Slack channel:** a Slack member adds the Orbit app to that
-  channel. This is done in Slack. Orbit does not need a channel mapping for
-  task capture.
+Keep the two Orbit settings pages distinct:
 
-### 1. Apply the database migration
+- **Settings → Deployment setup → Slack** is deployment configuration. It
+  displays the required environment variables and generates the exact Slack
+  URLs and app manifest from `NEXT_PUBLIC_APP_URL`. If the Integrations card
+  says Slack is disabled on this server, use its **Set up Slack** link to get
+  here. This page is for the Orbit deployment operator.
+- **Settings → Integrations → Slack** is workspace configuration. An Orbit
+  workspace admin uses **Add to Slack** here to connect one Slack workspace to
+  that Orbit workspace.
 
-The new schema is migration `0046_watery_domino.sql`. On a database with the
-normal Drizzle migration ledger, apply it before deploying the new application
-code:
+Slack task capture does not need channel setup in Orbit. Add Orbit to the Slack
+channel where people will create tasks. For private channels, invite Orbit from
+Slack before using task capture there.
+
+## Orbit deployment configuration
+
+### Database migration
+
+Slack task capture adds migration `0046_watery_domino.sql`. Apply it to the
+target database before deploying code that uses the new tables. From the
+repository root, securely configure `DIRECT_URL` with a direct connection to
+the target database and `DATABASE_URL` with the same target. For example, keep
+them in the uncommitted repository `.env` file or load them using your
+deployment secret manager. Then run:
 
 ```bash
-DIRECT_URL="postgres://..." bun run db:release
-DATABASE_URL="postgres://..." bun run db:check-drift
+bun run db:release
+bun run db:check-drift
 ```
 
-Use the direct database connection for `DIRECT_URL`. Do not run `db:push` on a
-production database.
+The first command applies pending migrations and verifies the schema. The
+second confirms the application and database schemas match. Do not use
+`db:push` on production. Do not paste real database URLs directly into a shell
+command that will be saved in shell history.
 
-Older databases without a migration ledger can need catchups before release,
-because Orbit cannot safely guess which migrations were already applied. In
-this checkout, the local `orbit` database was missing the two Slack tables and
-two existing cycle numbers did not match the historical numbering migration.
-It was repaired with these catchups, then released and checked:
+This checkout's local `orbit` database had no migration ledger. I repaired it
+with the repository catchups and then ran the release. That work is already
+complete locally. The exact one-time commands were:
 
 ```bash
 bun run db:catchup packages/db/catchup/slack-task-capture.sql
@@ -67,176 +84,281 @@ bun run db:release
 bun run db:check-drift
 ```
 
-These two catchups are only for a legacy database in this state. The Slack
-catchup creates the two missing tables. The cycle catchup renumbers the two
-existing cycles in their expected order. It does not merge cycles, move issues,
-or delete task data. The final drift check should say that the database has
-every required schema object and invariant. Do not run these catchups on a
-database that already has a migration ledger. No other Slack migration is
-needed.
+Do not run these catchups on another database just because it is missing a
+ledger. They were used for this local database after the release guard reported
+missing Slack tables and two cycle numbers that failed the legacy baseline
+check. The Slack catchup creates the missing tables. The cycle catchup
+renumbers those cycles in the historical order. It does not merge cycles, move
+issues, or delete task data. For another database, follow the exact repair
+message from `db:release` and the applicable instructions in
+`docs/database-releases.md`.
 
-The previous `db:push` attempt on this local database offered to truncate 42
-`notification_delivery` rows while reconciling a constraint. Do not approve a
-truncate prompt to install Slack. The catchup and release sequence above
-preserves those rows.
+### Environment values
 
-### 2. Set the public Orbit address
+Slack needs one public Orbit origin and three Slack app values. Set both URL
+variables to the same origin, with HTTPS, no path, and no trailing slash.
 
-Slack must be able to reach Orbit over HTTPS. Set both application origin
-variables to the same public origin, with no path or trailing slash:
+| Variable | Local test | Production |
+| --- | --- | --- |
+| `BETTER_AUTH_URL` | `https://<current-ngrok-host>` | `https://<production-orbit-host>` |
+| `NEXT_PUBLIC_APP_URL` | Same current ngrok origin | Same production origin |
+| `SLACK_CLIENT_ID` | Slack app's Client ID | Same Slack app's Client ID |
+| `SLACK_CLIENT_SECRET` | Slack app's Client Secret | Store as a deployment secret |
+| `SLACK_SIGNING_SECRET` | Slack app's Signing Secret | Store as a deployment secret |
+| `SLACK_ENABLED` | `false` while preparing, then `true` | `false` for dark deployment, then `true` to launch |
+
+For local development, put these values in the repository root `.env` file.
+Do not commit `.env`. The `.env` file is loaded when Orbit starts, so restart
+`bun run dev` after changing it. `NEXT_PUBLIC_APP_URL` is also compiled into
+the client build, so a production URL change requires rebuilding and
+redeploying.
+
+Example local configuration after starting ngrok and creating the Slack app:
 
 ```dotenv
-BETTER_AUTH_URL=https://your-orbit-host.example
-NEXT_PUBLIC_APP_URL=https://your-orbit-host.example
+BETTER_AUTH_URL=https://<current-ngrok-host>
+NEXT_PUBLIC_APP_URL=https://<current-ngrok-host>
+SLACK_CLIENT_ID=<client-id-from-slack>
+SLACK_CLIENT_SECRET=<client-secret-from-slack>
+SLACK_SIGNING_SECRET=<signing-secret-from-slack>
+SLACK_ENABLED=true
 ```
 
-For a hosted deployment, use its stable public hostname. For local testing,
-follow the ngrok section below. A Slack callback or event URL using
-`localhost:3000` will not work because Slack cannot reach your computer's
-localhost.
+Replace every placeholder before using the block. Do not copy angle brackets
+into the actual values. For production, put the values into the production
+Worker environment as described in [Cloudflare Workers deployment](cloudflare-workers.md).
+Keep `SLACK_ENABLED=false` until the migration, environment, and Slack app
+settings are ready. Setting it to `true` enables Slack globally for every
+current and future Orbit organization. It does not connect any workspace by
+itself.
 
-### 3. Create the Slack app and copy its credentials
+`SLACK_APP_ID` is an optional fallback for older Slack connections. New
+connections save the app ID returned through OAuth. Do not configure
+`SLACK_BOT_TOKEN` or `SLACK_APP_TOKEN`; this integration uses OAuth.
 
-1. Sign in to the [Slack API app dashboard](https://api.slack.com/apps).
-2. Choose **Create New App**, then **From an app manifest**. Select the Slack
-   workspace you will use for development or installation.
-3. In Orbit, open **Settings → Deployment setup → Slack**. Choose **Create Slack
-   app from manifest** and use the generated manifest for this Orbit hostname.
-   The manifest includes the task message shortcut, bot scopes, OAuth callback,
-   Events API endpoint, interaction endpoint, and link unfurl domain.
-4. In the Slack app dashboard, open **Basic Information → App Credentials**.
-   Copy the values into Orbit's server environment:
+## Slack app configuration in app.slack.com
 
-   | Slack app field | Orbit environment variable | Purpose |
-   | --- | --- | --- |
-   | Client ID | `SLACK_CLIENT_ID` | Identifies the Slack app during OAuth |
-   | Client Secret | `SLACK_CLIENT_SECRET` | Exchanges the OAuth authorization code |
-   | Signing Secret | `SLACK_SIGNING_SECRET` | Verifies Slack webhook and interaction requests |
+Use the Slack app dashboard at [api.slack.com/apps](https://api.slack.com/apps).
+Use an app dedicated to Orbit. Before editing an existing app, confirm it is
+the Orbit app. If its name or description belongs to another bot or workflow,
+do not change its URLs. Create a separate Orbit app instead. Slack has one
+Events API request URL and one Interactivity request URL per app, so replacing
+those URLs can stop the other bot from receiving its requests.
 
-   Keep the Client Secret and Signing Secret private. Do not commit them or put
-   them in a client-side variable. `SLACK_APP_ID` is optional and is not needed
-   for a new connection.
+If you need to create an app, first set the correct local or production origin
+in Orbit. Then open Orbit's **Settings → Deployment setup → Slack** page and
+choose **Create Slack app from manifest**. Slack opens the new app flow with
+Orbit's generated manifest. Choose the Slack development workspace and create
+the app. The manifest fills in the shortcut, scopes, OAuth callback, Events API
+URL, Interactivity URL, and unfurl domain. For an existing app, use the
+generated values in the sections below to check and update its settings only
+if that app is dedicated to Orbit.
 
-5. Keep `SLACK_ENABLED=false` while preparing the app. After the migration,
-   manifest, and credentials are in place, set `SLACK_ENABLED=true` and restart
-   or redeploy Orbit. This switch enables Slack globally for the Orbit
-   deployment.
-6. In the Slack app dashboard, check the URLs in **OAuth & Permissions**,
-   **Event Subscriptions**, and **Interactivity & Shortcuts**. They must match
-   the values generated by Orbit:
+### Get the three credential values
 
-   ```text
-   OAuth redirect: https://your-orbit-host.example/api/integrations/slack/callback
-   Events API:     https://your-orbit-host.example/api/webhooks/slack
-   Interactivity:  https://your-orbit-host.example/api/webhooks/slack/interactions
-   ```
+1. Open your app and select **Basic information** in its left menu.
+2. Under **App credentials**, copy **Client ID**, **Client Secret**, and
+   **Signing Secret** into the matching Orbit environment variables above.
+3. If a secret is masked, use **Show**. Keep Client Secret and Signing Secret
+   private. Do not click **Regenerate** during setup.
+4. Do not confuse **App ID** with **Client ID**. The **Verification token** and
+   **App-Level Tokens** are not used by this integration.
 
-   The generated manifest sets these URLs automatically. If you entered them
-   manually, save each URL and retry Slack's Events API verification after
-   Orbit is running with `SLACK_ENABLED=true`.
-7. If the manifest or requested Slack scopes changed, reinstall the app into
-   the Slack workspace when Slack asks for updated permissions. A private Slack
-   app can be installed in its development workspace. Enable Slack public
-   distribution only if other Slack workspaces must install the app.
+### Get the exact URLs from Orbit
 
-### 4. Connect each Slack workspace to Orbit once
+Before changing Slack URL fields, open Orbit's **Settings → Deployment setup →
+Slack** page. It shows the generated full values. Copy them from Orbit rather
+than typing or guessing the hostname.
 
-1. Sign in to Orbit as an Orbit workspace admin.
-2. Open **Settings → Integrations → Slack** and select **Add to Slack**.
-3. Choose the intended Slack workspace and approve the permissions. This saves
-   that workspace's Slack authorization in Orbit.
-4. In Slack, open a channel where people should create tasks. Open the channel
-   name, choose **Agents & apps → Add apps**, and add **Orbit**. The Slack
-   shortcut is only available in channels where the bot is present.
-5. Repeat the Slack channel step for any other channel that needs task capture.
-   A new channel does not require another Orbit setup or project mapping.
-6. Each person who will create tasks signs in to Orbit and joins the connected
-   Orbit workspace. Orbit matches the Slack user's email to that person's
-   verified Orbit email. Connecting the app as an admin does not make the admin
-   the creator of everyone else's tasks.
+For local ngrok testing, if ngrok shows `https://abc123.ngrok-free.app`, Orbit
+should show these exact URLs:
 
-The Orbit **Connect a channel** control is for outbound notifications and link
-previews. It is not needed for creating tasks from a Slack channel.
+```text
+OAuth redirect URL: https://abc123.ngrok-free.app/api/integrations/slack/callback
+Events API URL:     https://abc123.ngrok-free.app/api/webhooks/slack
+Interaction URL:    https://abc123.ngrok-free.app/api/webhooks/slack/interactions
+```
 
-## Test locally with ngrok, from start to finish
+`abc123.ngrok-free.app` is only an example. Replace it with the exact HTTPS
+hostname ngrok assigned to you. For production, use the production Orbit
+hostname in all three URLs, such as `https://orbit.example.com`.
 
-This makes the local Orbit server reachable to Slack. Keep the ngrok process
-running for the whole test.
+### Enter each URL in its matching Slack setting
 
-1. Make sure local services are running. If Postgres, Redis, and MinIO are not
-   running yet, start them from the repository root:
+1. In the Slack app's left menu, open **OAuth & Permissions**. Under **Redirect
+   URLs**, choose **Add New Redirect URL** if needed. Add only the URL ending in
+   `/api/integrations/slack/callback`, then choose **Save URLs**.
+2. Open **Event Subscriptions**. Turn on **Enable Events**. Put only the URL
+   ending in `/api/webhooks/slack` into **Request URL**. Save it. Slack should
+   verify the address while Orbit is reachable and `SLACK_ENABLED=true`. Under
+   **Subscribe to bot events**, confirm `link_shared` is present. The generated
+   manifest normally adds it.
+3. Open **Interactivity & Shortcuts**. Turn on **Enable Interactivity**. Put
+   only the URL ending in `/api/webhooks/slack/interactions` into **Request
+   URL**, then save it. Under **Shortcuts**, confirm the **Create Orbit task**
+   message shortcut is present. The generated manifest normally adds it.
+
+Do not put the Events API or interaction URL under **Redirect URLs**. If the
+app was created or updated from the current Orbit manifest, these fields may
+already be filled. Check the complete values and do not add duplicate redirect
+URLs.
+
+The generated manifest also sets the bot scopes and link unfurl hostname. Use
+the HTTP Events API. Socket Mode, slash commands, a verification token, and
+app-level tokens are not part of this integration. If Slack asks to approve
+updated scopes, reinstall the app when prompted. Public distribution is only
+needed when Slack workspaces other than the app's development workspace must
+connect.
+
+If you configure the app manually instead of using Orbit's manifest, set these
+Bot Token Scopes under **OAuth & Permissions → Scopes**:
+
+```text
+commands
+channels:read
+channels:history
+groups:read
+groups:history
+chat:write
+links:read
+links:write
+im:write
+users:read
+users:read.email
+```
+
+Use one Slack app for local testing and a separate Slack app for production if
+you need both environments to work at the same time. OAuth can list multiple
+redirect URLs, but the Events API and Interactivity settings each point to one
+request URL. Reusing one Slack app means switching those two URLs between
+ngrok and production.
+
+## Connect a Slack workspace and channel
+
+1. In Orbit, sign in as an admin of the Orbit workspace to connect.
+2. Open **Settings → Integrations → Slack** and choose **Add to Slack**.
+3. Select the intended Slack workspace and approve access. This OAuth flow
+   stores the connection for this Orbit workspace. Use this Orbit button to
+   install the app; do not install directly from Slack's **Install App** page.
+4. In Slack, open a channel where people should capture tasks. Open its name,
+   choose **Agents & apps → Add apps**, and add **Orbit**.
+5. Repeat the channel invite in each channel where capture is needed. New
+   Slack channels do not need an Orbit project mapping or another OAuth
+   connection.
+6. Each task creator must sign in to Orbit, join this Orbit workspace, and
+   have the same verified email in Slack and Orbit. The Slack installer is not
+   recorded as the creator of everyone else's tasks.
+
+## Local end-to-end test with ngrok
+
+Keep the ngrok tunnel running while testing. Slack cannot reach
+`http://localhost:3000` directly.
+
+1. Start local infrastructure if it is not already running:
 
    ```bash
    bun run infra:up
    ```
 
-2. Open a terminal and start ngrok on Orbit's web port:
+2. Start a tunnel to the Orbit web server port:
 
    ```bash
    ngrok http 3000
    ```
 
-   Copy the public `https://...ngrok...` forwarding address shown by ngrok.
-   Slack needs the HTTPS address. Do not use the local `http://localhost:3000`
-   address in Slack's settings.
-
-3. In the repository `.env`, set the app origins to the exact ngrok HTTPS
-   origin, without a trailing slash. Keep the ngrok terminal open:
-
-   ```dotenv
-   BETTER_AUTH_URL=https://example.ngrok-free.app
-   NEXT_PUBLIC_APP_URL=https://example.ngrok-free.app
-   SLACK_ENABLED=false
-   SLACK_CLIENT_ID=
-   SLACK_CLIENT_SECRET=
-   SLACK_SIGNING_SECRET=
-   ```
-
-   Replace `example.ngrok-free.app` with the hostname ngrok actually assigned.
-   Do not commit `.env`.
-
-4. Start Orbit from another terminal at the repository root:
+   Copy the public HTTPS forwarding address from ngrok. For example,
+   `https://abc123.ngrok-free.app`.
+3. In the repository root `.env`, set `BETTER_AUTH_URL` and
+   `NEXT_PUBLIC_APP_URL` to that same ngrok origin. Start with
+   `SLACK_ENABLED=false`. Save the file.
+4. Start Orbit from the repository root:
 
    ```bash
    bun run dev
    ```
 
-   If Orbit was already running when you changed `.env`, stop and restart it so
-   the server loads the new URLs.
-
-5. Open `https://example.ngrok-free.app/settings/deployment#slack` in your
-   browser. Create the Slack app from the generated manifest. The deployment
-   guide now generates the callback, Events API, interaction, and unfurl URLs
-   using the ngrok hostname.
-6. In the Slack API dashboard, open **Basic Information → App Credentials**.
-   Copy the Client ID, Client Secret, and Signing Secret into the matching
-   `.env` variables. Then change `SLACK_ENABLED=true` and restart `bun run dev`.
-7. Return to the Slack app dashboard. Verify the Events API request URL. Check
-   that the OAuth redirect URL and Interactivity request URL still use the
-   current ngrok hostname. If Slack did not verify the Events API before Orbit
-   was enabled, use Slack's **Retry** or **Verify** control now.
+   If it was already running, stop and restart it to load the ngrok URL.
+5. Open `https://<current-ngrok-host>/settings/deployment#slack`. Use Orbit's
+   **Create Slack app from manifest** link if you are making a new app. If you
+   already made the app, use the displayed URLs to check its settings.
+6. In Slack **Basic information → App credentials**, copy Client ID, Client
+   Secret, and Signing Secret into `.env`. Set `SLACK_ENABLED=true`, then
+   restart `bun run dev`.
+7. In Slack **OAuth & Permissions**, add the generated callback URL if missing.
+   In **Event Subscriptions**, set and verify the generated Events API URL. In
+   **Interactivity & Shortcuts**, set the generated interaction URL. Confirm
+   **Create Orbit task** is listed as a message shortcut.
 8. In Orbit, open
-   `https://example.ngrok-free.app/settings/integrations?provider=slack` and
-   select **Add to Slack**. Authorize the Slack development workspace.
-9. In that Slack workspace, open a test channel, choose **Agents & apps → Add
-   apps**, and add Orbit. Sign in to Orbit with the same verified email as your
-   Slack user, and join the Orbit workspace connected in the previous step.
-10. In the Slack test channel, open a message's context menu and choose **Create
-    Orbit task**. A clear title and one accessible Orbit team should create the
-    task directly. A missing title or multiple available teams opens the task
-    form. Mentioned users are checked for Orbit identity and team access.
-11. Check the original message's thread for Orbit's result. Success includes
-    **Copy URL** and **View task**. Failure also gets a thread reply with the
-    failure reason. Follow the task link and check that the project uses the
-    Slack channel name, the team is the selected/default team, the status is
-    that team's initial workflow state, and the creator is the linked Orbit
-    user.
+   `https://<current-ngrok-host>/settings/integrations?provider=slack` and
+   choose **Add to Slack**. Authorize the Slack development workspace.
+9. In a Slack test channel, choose **Agents & apps → Add apps** and add Orbit.
+   Make sure your Slack email matches your verified Orbit email and you have
+   joined the Orbit workspace.
+10. Open a test message's context menu and choose **Create Orbit task**. A
+    clear title and one accessible team should create directly. A missing
+    title or multiple available teams should open the task form.
+11. Check the reply in the original message's thread. A success reply has
+    **Copy URL** and **View task**. A failure should also produce a thread
+    reply. Open the task and check its channel-named project, team, initial
+    status, creator, and assignee.
 
-Ngrok's temporary hostname can change when a tunnel is recreated. If it
-changes, update both app origin variables, restart Orbit, and update the Slack
-OAuth, Events API, and Interactivity URLs to the new hostname. A stable ngrok
-domain avoids repeating those URL edits. Keep the same connected Slack
-workspace unless Slack explicitly asks you to authorize again.
+When a temporary ngrok hostname changes, update both Orbit URL variables,
+restart Orbit, and update all three Slack URLs. Recheck the Events API
+verification. A stable ngrok domain avoids these URL changes.
+
+## Production rollout and smoke test
+
+Use the production Orbit HTTPS hostname, not an ngrok hostname. Before
+deploying the Slack-capable code:
+
+1. Run repository verification against the local test database. On a clean
+   checkout, start test services and create the isolated test databases once
+   first. Node.js 26 and Bun are required for the full verification command:
+
+   ```bash
+   bun run infra:up
+   bun run db:test-setup
+   bun run verify
+   ```
+
+2. Set production `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` to the stable
+   production origin. Store `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, and
+   `SLACK_SIGNING_SECRET` in the production Worker environment. Keep
+   `SLACK_ENABLED=false` for the first dark deployment. Follow the
+   [Cloudflare Workers deployment](cloudflare-workers.md) guide for variables
+   and secrets.
+3. From a machine that can connect to the production database, securely set
+   `DIRECT_URL` and `DATABASE_URL` to that production database. Then apply the
+   migration and check drift:
+
+   ```bash
+   bun run db:release
+   bun run db:check-drift
+   ```
+
+   Do not put the real connection string into a command line or commit it.
+4. Build and deploy the app using the production process in
+   [Cloudflare Workers deployment](cloudflare-workers.md). For a local Worker
+   build, set `CLOUDFLARE_ENV=production` and run `bun run build:workers` from
+   `apps/web`. The build does not apply database migrations. The release above
+   must finish first. Workers Builds runs its configured build and deploy
+   commands.
+5. Open the production Orbit **Settings → Deployment setup → Slack** page and
+   check that the generated URLs use the production hostname. Set the matching
+   Slack app URLs using the prior section.
+6. Set `SLACK_ENABLED=true` in the production Worker environment and redeploy.
+   This is a global enable for all Orbit workspaces.
+7. Confirm Slack shows the Events API URL as verified. In a test Orbit
+   workspace, use **Settings → Integrations → Slack → Add to Slack**, authorize
+   a test Slack workspace, and add Orbit to a controlled channel.
+8. Create one test task from a Slack message. Confirm the task is in Orbit,
+   Slack receives the result in the original thread, and **View task** opens
+   the production task.
+
+For the first manual Cloudflare deployment, use the secrets-file process in
+the Cloudflare guide. For later deployments, use that guide's normal deploy
+flow or the repository's Workers Builds pipeline. Keep production secrets out
+of Git and shell history.
 
 ## Capture flow from start to finish
 

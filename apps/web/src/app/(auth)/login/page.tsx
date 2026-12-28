@@ -1,4 +1,4 @@
-import { emailConfigured } from '@orbit/shared/utils';
+import { transactionalEmailConfigured } from '@orbit/shared/utils';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AuthErrorNotice } from '@/components/auth/auth-error-notice.tsx';
@@ -45,7 +45,7 @@ export default async function LoginPage({
         <LoginForm
           providers={enabledSocialProviders}
           passwordEnabled={passwordAuthEnabled}
-          emailEnabled={emailConfigured(process.env)}
+          emailEnabled={transactionalEmailConfigured(process.env)}
           openSignUp={signUpIsOpen()}
           {...(callbackUrl === undefined ? {} : { callbackUrl })}
         />

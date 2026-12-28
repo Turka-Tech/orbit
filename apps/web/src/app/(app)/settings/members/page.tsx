@@ -1,5 +1,5 @@
 import { can, canAssignRole } from '@orbit/shared/policy';
-import { emailConfigured } from '@orbit/shared/utils';
+import { transactionalEmailConfigured } from '@orbit/shared/utils';
 import {
   listMemberViews,
   listPendingInviteViews,
@@ -32,7 +32,7 @@ export default async function MembersSettingsPage() {
         invites={invites}
         canInvite={canInvite}
         canInviteAdmins={canAssignRole(principal.role, 'admin')}
-        emailEnabled={emailConfigured(process.env)}
+        emailEnabled={transactionalEmailConfigured(process.env)}
       />
     </section>
   );

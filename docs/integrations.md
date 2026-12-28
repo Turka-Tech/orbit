@@ -218,9 +218,9 @@ privately to the Slack user who clicked it. Failed task creation also gets a
 thread reply. Orbit persists task results and retries a Slack reply if Slack is
 temporarily unavailable.
 
-Inviting the Orbit app to a channel is enough for task capture. The separate
-**Connect a channel** control in Orbit remains for outbound notifications and
-link unfurls, and is not required when a new channel is used for task capture.
+Inviting Orbit to a channel in Slack is enough for task capture. No channel
+mapping in Orbit is needed. For private channels, invite Orbit from Slack before
+using task capture there.
 
 For the step-by-step developer flow and examples, see
 [Slack message to Orbit task](slack-task-capture.md).
@@ -299,9 +299,12 @@ Notification email is queued and sent only to the recipient's current verified
 address after checking preferences and subject access again. Retries reuse an
 encrypted frozen payload and the same Resend idempotency key. Unknown outcomes
 stop before the provider's idempotency window expires. Digests are not included.
-Transactional sign-in and invitation email retains its existing delivery path.
+Transactional sign-in, invitation and password-reset email uses Resend in
+deployments and Mailpit during local development when configured.
 
-Orbit sends through [Resend](https://resend.com) only.
+Deployed email and email notifications use [Resend](https://resend.com). For
+local development, Orbit can send sign-in codes, invitations and password
+resets to Mailpit's HTTP API so they can be inspected without a Resend key.
 
 ```bash
 RESEND_API_KEY=re_...
@@ -309,7 +312,9 @@ EMAIL_FROM="Orbit <orbit@example.com>"
 ```
 
 `EMAIL_FROM` must be on a domain verified in Resend. If it is not, every send
-fails, including sign-in codes and invitations.
+fails, including deployed sign-in codes and invitations. For local Mailpit, set
+`MAILPIT_API_URL=http://localhost:8025`. This setting is ignored outside local
+development.
 
 See [Inbox conversations](features/inbox.md) for notification categories,
 worker diagnostics, migration order and rollback switches.

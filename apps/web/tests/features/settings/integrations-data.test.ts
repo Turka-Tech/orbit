@@ -214,7 +214,23 @@ describe('loadIntegrationSettings', () => {
     expect(settings.slack?.slackHasToken).toBe(true);
     expect(settings.slack?.memberSync.ready).toBe(true);
     expect(settings.slack?.channels.map((channel) => channel.channelId)).toEqual(['C-CANONICAL']);
-    expect(settings.slack?.memberSync).toEqual({ eligible: 2, mapped: 1, ready: true });
+    expect(settings.slack?.memberSync).toMatchObject({ eligible: 2, mapped: 1, ready: true });
+    expect(settings.slack?.memberSync.members).toEqual(
+      expect.arrayContaining([
+        {
+          userId: workspace.adminUser.id,
+          name: workspace.adminUser.name,
+          email: workspace.adminUser.email,
+          slackDisplayName: 'Admin',
+        },
+        {
+          userId: teammate.user.id,
+          name: teammate.user.name,
+          email: teammate.user.email,
+          slackDisplayName: null,
+        },
+      ]),
+    );
   });
 
   it('requires reconnecting before a scope-deficient Slack connection can sync members', async () => {

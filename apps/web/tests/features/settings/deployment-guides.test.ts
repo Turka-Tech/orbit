@@ -28,7 +28,7 @@ describe('deployment setup guides', () => {
       'https://orbit.example.com/api/integrations/slack/callback',
     ]);
     expect(manifest.oauth_config.scopes.bot).toEqual([...SLACK_BOT_SCOPES]);
-    expect(manifest.oauth_config.scopes.bot).toHaveLength(10);
+    expect(manifest.oauth_config.scopes.bot).toHaveLength(11);
     expect(manifest.features.shortcuts).toEqual([
       {
         name: 'Create Orbit task',

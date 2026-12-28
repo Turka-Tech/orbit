@@ -215,24 +215,28 @@ real production sign-in after deployment.
 
 ## Email
 
-Orbit sends through [Resend](https://resend.com) only, for sign-in codes and
-invites. Event notification email and digests are not currently dispatched.
+Deployed Orbit email uses [Resend](https://resend.com). During local
+development, sign-in codes, invitations and password resets can be captured by
+Mailpit through its HTTP API. Email notifications still require Resend.
 
 | Variable | Notes |
 | --- | --- |
 | `RESEND_API_KEY` | From the Resend dashboard |
 | `EMAIL_FROM` | Must be on a domain verified in Resend |
+| `MAILPIT_API_URL` | Optional, development only. Set to the Mailpit HTTP API base URL, usually `http://localhost:8025` |
 
 ```bash
 RESEND_API_KEY=re_xxxxxxxxx
 EMAIL_FROM="Orbit <orbit@example.com>"
 ```
 
-If `EMAIL_FROM` is not on a verified domain every send fails, and users see
-missing sign-in codes and invitations.
+If `EMAIL_FROM` is not on a verified domain, Resend sends fail and users do not
+receive sign-in codes or invitations.
 
-The sender in `.env.example` is local-only. Replace it before relying on Resend
-for production authentication.
+For local development with Mailpit, set `MAILPIT_API_URL=http://localhost:8025`.
+Orbit uses Mailpit only when `NODE_ENV=development`; production continues to
+require Resend. The sender in `.env.example` is local-only. Replace it before
+relying on Resend for production authentication.
 
 ## Object storage
 

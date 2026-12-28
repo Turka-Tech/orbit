@@ -17,7 +17,9 @@ interface Session {
 }
 
 const responseSchema = z.object({
-  channels: z.array(z.object({ channelId: z.string(), channelName: z.string() })),
+  channels: z.array(
+    z.object({ channelId: z.string(), channelName: z.string(), isMember: z.boolean() }),
+  ),
   nextCursor: z.string().nullable(),
 });
 
@@ -69,7 +71,7 @@ afterAll(() => {
 });
 
 describe('GET /api/integrations/slack/channels', () => {
-  it('offers only channels the Slack app has joined', async () => {
+  it('shows Slack-visible channels and marks whether Orbit has joined', async () => {
     const response = await GET(
       new Request('http://localhost:3000/api/integrations/slack/channels'),
     );
@@ -78,11 +80,11 @@ describe('GET /api/integrations/slack/channels', () => {
     expect(response.status).toBe(200);
     expect(payload).toEqual({
       channels: [
-        { channelId: 'C-JOINED', channelName: 'engineering' },
-        { channelId: 'C-PRIVATE', channelName: 'incident-room' },
+        { channelId: 'C-JOINED', channelName: 'engineering', isMember: true },
+        { channelId: 'C-UNJOINED', channelName: 'executive-roadmap', isMember: false },
+        { channelId: 'C-PRIVATE', channelName: 'incident-room', isMember: true },
       ],
       nextCursor: null,
     });
-    expect(JSON.stringify(payload)).not.toContain('executive-roadmap');
   });
 });

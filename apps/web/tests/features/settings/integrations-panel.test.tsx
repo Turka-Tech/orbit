@@ -60,7 +60,31 @@ const CONNECTED_WITH_SLACK: IntegrationSettings = {
     slackConnectEnabled: true,
     channels: [],
     teams: [],
-    memberSync: { eligible: 3, mapped: 0, ready: false },
+    memberSync: {
+      eligible: 3,
+      mapped: 0,
+      ready: false,
+      members: [
+        {
+          userId: 'orbit-user-one',
+          name: 'Alex Morgan',
+          email: 'alex@example.com',
+          slackDisplayName: null,
+        },
+        {
+          userId: 'orbit-user-two',
+          name: 'Sam Rivera',
+          email: 'sam@example.com',
+          slackDisplayName: null,
+        },
+        {
+          userId: 'orbit-user-three',
+          name: 'Casey Lee',
+          email: 'casey@example.com',
+          slackDisplayName: null,
+        },
+      ],
+    },
   },
 };
 
@@ -72,7 +96,25 @@ const CONNECTED_WITH_SLACK_TOKEN: IntegrationSettings = {
     slackConnectEnabled: true,
     channels: [],
     teams: [{ id: 'team-engineering', name: 'Engineering', key: 'ENG' }],
-    memberSync: { eligible: 2, mapped: 1, ready: true },
+    memberSync: {
+      eligible: 2,
+      mapped: 1,
+      ready: true,
+      members: [
+        {
+          userId: 'orbit-user-one',
+          name: 'Alex Morgan',
+          email: 'alex@example.com',
+          slackDisplayName: 'alex-morgan',
+        },
+        {
+          userId: 'orbit-user-two',
+          name: 'Sam Rivera',
+          email: 'sam@example.com',
+          slackDisplayName: null,
+        },
+      ],
+    },
   },
 };
 
@@ -133,7 +175,7 @@ beforeEach(() => {
     let payload: unknown = {};
     if (url.startsWith('/api/integrations/slack/channels')) {
       payload = {
-        channels: [{ channelId: 'C-CANONICAL', channelName: 'canonical-name' }],
+        channels: [{ channelId: 'C-CANONICAL', channelName: 'canonical-name', isMember: true }],
         nextCursor: null,
       };
     } else if (body?.action === 'sync_members') {
@@ -148,7 +190,7 @@ afterEach(() => {
 });
 
 describe('IntegrationsPanel', () => {
-  it('keeps existing Slack channels manageable without offering an unconfigured reconnect', () => {
+  it('keeps Slack reconnect unavailable when the server is not configured', () => {
     const slack = CONNECTED_WITH_SLACK_TOKEN.slack;
     if (slack === undefined) throw new Error('Missing Slack fixture.');
     renderPanel(
@@ -163,7 +205,7 @@ describe('IntegrationsPanel', () => {
     expect(
       screen.getByText(/server operator to finish configuring the Slack app/),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Connect a channel' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect a channel' })).toBeNull();
     expect(lastRequest).toBeNull();
   });
 
@@ -230,29 +272,6 @@ describe('IntegrationsPanel', () => {
     expect(lastRequest).toBeNull();
   });
 
-  it('connects a Slack channel with its id and Orbit team only', async () => {
-    const user = userEvent.setup();
-    renderPanel(CONNECTED_WITH_SLACK_TOKEN, true);
-
-    await user.click(screen.getByRole('button', { name: 'Connect a channel' }));
-    await user.click(await screen.findByRole('button', { name: '#canonical-name' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Team' }), 'team-engineering');
-    await user.click(screen.getByRole('button', { name: 'Connect' }));
-
-    await waitFor(() => {
-      expect(lastRequest?.method).toBe('POST');
-    });
-    expect(lastRequest).toEqual({
-      url: '/api/integrations/slack',
-      method: 'POST',
-      body: {
-        action: 'connect',
-        channelId: 'C-CANONICAL',
-        teamId: 'team-engineering',
-      },
-    });
-  });
-
   it('shows member coverage and synchronizes the existing Slack connection', async () => {
     const user = userEvent.setup();
     renderPanel(CONNECTED_WITH_SLACK_TOKEN, true);
@@ -278,7 +297,7 @@ describe('IntegrationsPanel', () => {
     });
   });
 
-  it('marks the member sync control aria-disabled while Slack is still responding', async () => {
+  it('disables the member sync control while Slack is still responding', async () => {
     let finish: (() => void) | undefined;
     globalThis.fetch = mock(
       () =>
@@ -292,9 +311,8 @@ describe('IntegrationsPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Sync Slack members' }));
 
     const pendingSync = screen.getByRole('button', { name: 'Syncing Slack members' });
-    expect(pendingSync).toHaveAttribute('aria-disabled', 'true');
-    expect(pendingSync).not.toBeDisabled();
-    expect(pendingSync).toHaveFocus();
+    expect(pendingSync).toBeDisabled();
+    expect(pendingSync).toHaveAttribute('aria-busy', 'true');
     finish?.();
     await screen.findByText('Slack member sync completed: 2 of 2 matched.');
   });
@@ -326,7 +344,7 @@ describe('IntegrationsPanel', () => {
         ...CONNECTED_WITH_SLACK_TOKEN,
         slack: {
           ...slackSettings,
-          memberSync: { eligible: 2, mapped: 1, ready: false },
+          memberSync: { ...slackSettings.memberSync, ready: false },
         },
       },
       true,

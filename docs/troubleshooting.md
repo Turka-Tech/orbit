@@ -91,10 +91,12 @@ trailing slash, not `https`.
 
 ### Sign-in codes and invites never arrive
 
-`EMAIL_FROM` is not on a domain verified in Resend, or `RESEND_API_KEY` is
-missing. Every send fails silently from the user's point of view.
+In a deployment, `EMAIL_FROM` is not on a domain verified in Resend, or
+`RESEND_API_KEY` is missing. For local sign-in and invitations, set
+`MAILPIT_API_URL=http://localhost:8025` and restart the dev server.
 
-Locally, use `ORBIT_DEV_LOGIN=1` instead of setting up email at all.
+Locally, use `ORBIT_DEV_LOGIN=1` for seeded accounts or Mailpit to test email
+codes and invitations.
 
 ### A user cannot join
 

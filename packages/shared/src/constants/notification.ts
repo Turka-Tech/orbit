@@ -60,6 +60,7 @@ export const DEFAULT_PUSH_TYPES = [
   'issue_due_date_changed',
   'mention',
   'comment_replied',
+  'reminder_due',
   'pr_review_requested',
 ] as const satisfies readonly NotificationType[];
 

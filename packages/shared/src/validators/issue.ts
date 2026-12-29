@@ -202,6 +202,8 @@ export const issueRelationSchema = z.object({
 
 export const issueSubscribeSchema = z.object({ subscribed: z.boolean().default(true) });
 
+export const issueReminderInputSchema = z.object({ remindAt: z.iso.datetime() });
+
 export const issueRefSchema = z.string().trim().min(1).max(128);
 
 export const duplicateIssueQuerySchema = z.object({

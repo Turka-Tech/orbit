@@ -310,6 +310,7 @@ export function IssueDetailView({
 
   const state = workspace.stateById.get(issue.stateId);
   const isSubscribed = subscribed ?? detail.data.subscribed;
+  const subscribeLabel = isSubscribed ? 'Subscribed' : 'Subscribe';
 
   const toggleSubscribe = async () => {
     const previous = isSubscribed;
@@ -371,6 +372,7 @@ export function IssueDetailView({
               size="sm"
               variant="ghost"
               data-testid="subscribe-toggle"
+              aria-label={subscribeLabel}
               onClick={() => {
                 toggleSubscribe();
               }}
@@ -380,9 +382,7 @@ export function IssueDetailView({
               ) : (
                 <BellOff className="size-3.5" aria-hidden="true" />
               )}
-              <span className="sr-only @md:not-sr-only">
-                {isSubscribed ? 'Subscribed' : 'Subscribe'}
-              </span>
+              <span className="hidden @md:inline">{subscribeLabel}</span>
             </Button>
             <IssueReminderMenu
               issueId={issue.id}

@@ -576,6 +576,30 @@ export const issueSubscription = pgTable(
   (table) => [uniqueIndex('issue_subscription_unique').on(table.issueId, table.userId)],
 );
 
+export const issueReminder = pgTable(
+  'issue_reminder',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    issueId: text('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    remindAt: timestamp('remind_at', { withTimezone: true }).notNull(),
+    syncId: bigint('sync_id', { mode: 'number' }).notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('issue_reminder_unique').on(table.issueId, table.userId),
+    index('issue_reminder_due_idx').on(table.remindAt),
+  ],
+);
+
 export const issueActivity = pgTable(
   'issue_activity',
   {

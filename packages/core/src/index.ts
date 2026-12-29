@@ -31,6 +31,7 @@ export * from './sync/sync-id.ts';
 export * from './work/agent-issue-context.ts';
 export * from './work/cycle-service.ts';
 export * from './work/issue-actor-view.ts';
+export * from './work/issue-reminder-service.ts';
 export * from './work/issue-service.ts';
 export * from './work/label-service.ts';
 export * from './work/milestone-service.ts';

@@ -514,6 +514,27 @@ const LOADERS: Record<SyncModel, Loader> = {
       data: row,
     })),
 
+  issue_reminder: async (executor, principal, since, limit) =>
+    (
+      await executor
+        .select()
+        .from(schema.issueReminder)
+        .where(
+          and(
+            eq(schema.issueReminder.organizationId, principal.organizationId),
+            eq(schema.issueReminder.userId, principal.userId),
+            gt(schema.issueReminder.syncId, since),
+          ),
+        )
+        .orderBy(asc(schema.issueReminder.syncId))
+        .limit(limit)
+    ).map((row) => ({
+      modelId: row.id,
+      syncId: row.syncId,
+      scopes: [scopes.user(row.userId)],
+      data: row,
+    })),
+
   comment: async (executor, principal, since, limit) =>
     (
       await executor

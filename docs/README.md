@@ -68,4 +68,4 @@ are two reasonable ways to do something, Orbit picks one and fixes that one.
 - [SECURITY.md](https://github.com/Noveum/orbit/blob/main/SECURITY.md) for anything that should not be public.
 
 If a page here is wrong or missing something, that is a bug. Please
-[tell us](https://github.com/Noveum/orbit/issues/new?template=documentation.yml).
+[tell us](https://github.com/Noveum/orbit/issues/new?template=documentation.yml)

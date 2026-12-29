@@ -87,8 +87,8 @@ disabled until all three values are valid.
 Users register each browser from **Settings → Notifications → Push → Enable this
 browser**. New push alerts are attempted after the change is committed; the
 authenticated scheduler retries eligible queued alerts every minute. Assignment,
-issue creation, due date, mention, reply and review request alerts are enabled by
-default. General comments and routine issue edits can be enabled per type in the
+issue creation, due date, mention, reply, reminder and review request alerts are
+enabled by default. General comments and routine issue edits can be enabled per type in the
 Push preferences.
 The sprint rollover route runs every minute. It closes expired sprints and moves
 unfinished committed tasks into the next scheduled sprint, creating a successor

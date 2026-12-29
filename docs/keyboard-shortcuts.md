@@ -107,6 +107,7 @@ They act on the newest popup, and only while it is showing.
 | <kbd>i</kbd> | Change project |
 | <kbd>m</kbd> | Change milestone |
 | <kbd>Shift</kbd> <kbd>e</kbd> | Change estimate |
+| <kbd>Shift</kbd> <kbd>h</kbd> | Set a reminder, on an open issue |
 
 Each opens a menu you then drive with the keyboard, so `a` then a few letters of
 a name then <kbd>Enter</kbd> reassigns an issue without touching the mouse.

@@ -193,6 +193,7 @@ the `colo` line.
 | Limit | Value | Where Orbit stands |
 | --- | --- | --- |
 | Worker size | 64 MiB uncompressed | about 18 MiB |
+| Sourcemaps | 15 MiB gzipped | about 5 MiB. `vite.config.ts` turns them off for the `ssr` bundle, which would add over 9 MiB, so errors thrown while server-rendering client components have minified stack traces |
 | Startup | 1 second | about 0.7 seconds, measured by a deploy |
 | CPU per request | 10 ms on Workers Free. On Workers Paid, 30 seconds default, 5 minutes with `limits.cpu_ms` | the top level and `env.production` set no limit, so they deploy on Workers Free |
 | CPU per cron run | 10 ms on Workers Free, 30 seconds on Workers Paid for schedules under an hour | the minute crons wait on IO |

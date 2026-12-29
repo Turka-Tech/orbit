@@ -16,6 +16,7 @@ These screenshots use a local demo workspace, not production member data.
 | PR comments, inline comments, reviews, review requests, merges, closes and failed checks | One conversation per repository and PR | Authorized author, reviewer or linked-issue audience, according to event and preferences |
 | Issue comments, replies, mentions, creation, due dates and other edits | One issue activity conversation | Relevant assignees, reviewers, subscribers or mentioned people |
 | Issue assignments, status and priority changes | Separate issue status conversation | The event's authorized audience |
+| Reminders you set on an issue | That issue's activity conversation | Only the person who set the reminder |
 | Document comments, replies, mentions and document changes | One document activity conversation | Relevant authors, subscribers or mentioned people who can still read the document |
 | Project updates and other supported events | Their canonical subject conversation | The event's authorized audience |
 
@@ -44,6 +45,20 @@ activity resurfaces a snoozed or dismissed conversation.
 J/K move through conversations, U toggles read, H snoozes and Backspace dismisses.
 The history retains links to the original update and its Orbit subject.
 Access is checked again for list, history, mutations and provider delivery.
+
+## Reminders
+
+Open an issue and choose **Remind me**, or press Shift+H. Pick 20 minutes, 1 hour,
+3 hours, tomorrow or next Monday at 9:00, or a custom date and time, all in the
+browser's time zone. Each person has at most one reminder per issue: choosing
+another time moves it, and **Remove reminder** cancels it. Reminders are private.
+Nobody else sees them, and they are never posted to a shared Slack channel.
+
+The notification worker checks for due reminders every minute, so one can arrive
+up to about a minute late. It creates an inbox entry and uses the **Reminder due**
+preference for push, email and Slack DM. Email and Slack DM wait for quiet hours
+to end; push does not. A reminder is dropped without a notification when its
+owner can no longer read the issue, and deleting the issue deletes it.
 
 ## Slack, email and browser push
 
@@ -76,8 +91,8 @@ is recorded as delivered until the provider confirms a message identity.
 Browser push uses one VAPID key pair and a subscription for each registered
 browser. People enable a browser and choose event types under **Settings >
 Notifications > Push**. Assignments, issue creation, status moves into In
-Progress or Ready for Review, due date changes, mentions, replies and review
-requests are enabled by default. General comments and routine issue edits can be
+Progress or Ready for Review, due date changes, mentions, replies,
+reminders and review requests are enabled by default. General comments and routine issue edits can be
 turned on per event type. A provider response of 404 or 410 removes that browser
 subscription.
 

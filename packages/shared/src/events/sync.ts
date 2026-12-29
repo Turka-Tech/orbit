@@ -6,6 +6,7 @@ export const SYNC_MODELS = [
   'issue',
   'issue_relation',
   'issue_subscription',
+  'issue_reminder',
   'comment',
   'doc_comment',
   'reaction',

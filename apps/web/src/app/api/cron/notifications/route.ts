@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
+  deliverDueIssueReminders,
   deliverPendingNotificationEmails,
   deliverPendingPushNotifications,
   deliverPendingSlackChannels,
@@ -52,6 +53,9 @@ export async function GET(request: Request): Promise<Response> {
     return Response.json({ error: 'unauthorized' }, { status: 401 });
   }
 
+  const { actions: reminderActions, ...reminders } = await deliverDueIssueReminders(db);
+  await publish(reminderActions);
+
   const github = githubAppConfig();
   const githubConfigured = github.appId.length > 0 && github.privateKey.length > 0;
   const providersEnabled = process.env['NOTIFICATION_PROVIDERS_PAUSED'] !== 'true';
@@ -96,6 +100,7 @@ export async function GET(request: Request): Promise<Response> {
     providers: { slackDms, slackChannels, emails, pushes },
     weekly,
     slackTasks,
+    reminders,
     snoozes: { woken: snoozes.woken, stale: snoozes.stale },
     github: { configured: githubConfigured, ...githubCounts },
   });

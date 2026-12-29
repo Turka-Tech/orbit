@@ -55,9 +55,11 @@ describe('GET /api/integrations/slack/start', () => {
     expect(response.status).toBe(302);
     expect(scopes).toEqual(
       [
+        'app_mentions:read',
         'channels:history',
         'channels:read',
         'chat:write',
+        'commands',
         'groups:history',
         'groups:read',
         'im:write',

@@ -350,9 +350,7 @@ describe('IntegrationsPanel', () => {
       true,
     );
 
-    expect(
-      screen.getByText('Reconnect Slack to enable workspace member sync.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Reconnect Slack to enable member sync.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sync Slack members' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Reconnect Slack' })).toBeInTheDocument();
   });

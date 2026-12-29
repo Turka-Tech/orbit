@@ -57,6 +57,7 @@ import {
   type IssueDetail,
   type IssueRelation,
   issueDetailSchema,
+  issueReminderSchema,
   issueSchema,
 } from '@/lib/query/schemas.ts';
 import type { IssueBelongs, IssuePages } from '@/lib/query/sync.ts';
@@ -74,6 +75,7 @@ import {
   searchOf,
   withoutSubIssue,
 } from '@/lib/query/sync.ts';
+import { patchIssueReminder } from '@/lib/query/use-issue-reminder.ts';
 import { useCurrentUserId } from './session.tsx';
 
 const BOOTSTRAP_MODELS: ReadonlySet<SyncModel> = new Set<SyncModel>([
@@ -523,6 +525,23 @@ function patchSubscription(
   }
 }
 
+function patchReminder(
+  client: QueryClient,
+  action: SyncAction,
+  currentUserId: string | null,
+): void {
+  const { issueId, userId, remindAt } = action.data;
+  if (typeof issueId !== 'string' || userId !== currentUserId) return;
+  if (action.action === 'delete') {
+    patchIssueReminder(client, issueId, (current) =>
+      current?.id === action.modelId ? null : current,
+    );
+    return;
+  }
+  const parsed = issueReminderSchema.safeParse({ id: action.modelId, remindAt });
+  if (parsed.success) patchIssueReminder(client, issueId, () => parsed.data);
+}
+
 function isOwnEcho(action: SyncAction, tabClientId: string): boolean {
   return action.originClientId === tabClientId;
 }
@@ -698,6 +717,10 @@ function routeAction(
   }
   if (action.model === 'issue_subscription') {
     patchSubscription(client, action, currentUserId);
+    return;
+  }
+  if (action.model === 'issue_reminder') {
+    patchReminder(client, action, currentUserId);
     return;
   }
   if (action.model === 'issue_relation') {

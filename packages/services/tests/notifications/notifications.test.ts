@@ -1383,6 +1383,45 @@ describe('notifyMany', () => {
     });
   });
 
+  it('never posts a private reminder to a shared Slack channel', async () => {
+    await withRollback(async (tx) => {
+      const fixture = await seed(tx);
+      await seedSlackDmConnection(tx, fixture, { mapped: false });
+      const [slackIntegration] = await tx
+        .select({ id: integration.id })
+        .from(integration)
+        .where(eq(integration.organizationId, fixture.organizationId));
+      if (slackIntegration === undefined) throw new Error('Expected a Slack integration.');
+      await tx.insert(slackChannelSync).values({
+        id: `scs_${randomUUIDv7()}`,
+        organizationId: fixture.organizationId,
+        integrationId: slackIntegration.id,
+        channelId: 'C-NO-REMINDERS',
+        channelName: 'workspace-updates',
+      });
+      const sourceEventKey = `source_shared_${randomUUIDv7()}`;
+
+      const outcome = await notifyMany(
+        tx,
+        [
+          {
+            ...sourcedEventFor(fixture, sourceEventKey),
+            type: 'reminder_due' as const,
+            reason: 'subscribed' as const,
+          },
+        ],
+        { slackEnabled: true },
+      );
+
+      expect(outcome.notifications).toHaveLength(2);
+      const shared = await tx
+        .select({ id: notificationDelivery.id })
+        .from(notificationDelivery)
+        .where(eq(notificationDelivery.channel, 'slack'));
+      expect(shared).toEqual([]);
+    });
+  });
+
   it('deduplicates Slack DMs across retries of the same source delivery', async () => {
     await withRollback(async (tx) => {
       const fixture = await seed(tx);

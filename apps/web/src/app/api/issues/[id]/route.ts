@@ -2,6 +2,7 @@ import {
   deleteIssue,
   describeActivity,
   getIssue,
+  getIssueReminder,
   getParentIssue,
   listActivityPage,
   listIssueAttachments,
@@ -28,7 +29,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
   return await handle(async (principal) => {
     const row = await getIssue(principal, id);
     const [issue] = await attachIssueDecorations([row], principal.organizationId);
-    const [activityPage, subPage, subscribers, parentRow] = await Promise.all([
+    const [activityPage, subPage, subscribers, parentRow, reminder] = await Promise.all([
       listActivityPage(db, principal, row.id, {
         oldestFirst: true,
         limit: ACTIVITY_LIMIT,
@@ -37,6 +38,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       listIssues(principal, { parentId: row.id, limit: SUB_ISSUE_LIMIT }),
       listSubscribers(principal, row.id),
       getParentIssue(principal, row.id),
+      getIssueReminder(principal, row.id),
     ]);
     const [parent] =
       parentRow === null
@@ -53,6 +55,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       subIssues: await attachIssueDecorations(subPage.issues, principal.organizationId),
       parent: parent ?? null,
       subscribed: subscribers.some((row) => row.userId === principal.userId),
+      reminder,
       attachments: (await listIssueAttachments(principal, row.id)).map((file) => ({
         id: file.id,
         parentType: file.parentType,

@@ -31,6 +31,7 @@ import {
 import type { Issue, IssueDetail, IssueRelation } from '@/lib/query/schemas.ts';
 import { bootstrapSchema } from '@/lib/query/schemas.ts';
 import type { IssuePages } from '@/lib/query/sync.ts';
+import { SessionProvider } from '@/lib/realtime/session.tsx';
 
 let capturedHandler: ((actions: SyncAction[]) => void) | null = null;
 let capturedResume: ((since: number) => void) | null = null;
@@ -2422,4 +2423,54 @@ describe('DeltaBridge agent involvement', () => {
       expect(client.getQueryState(ordinary)?.isInvalidated).toBe(false);
     },
   );
+});
+
+describe('DeltaBridge reminders', () => {
+  const remindAt = '2099-01-01T09:00:00.000Z';
+
+  function reminderAction(kind: 'update' | 'delete', id: string, userId = 'user_me'): SyncAction {
+    return {
+      ...action({ action: kind, modelId: id, data: { issueId: 'issue_1', userId, remindAt } }),
+      model: 'issue_reminder',
+      originClientId: 'another-tab',
+    };
+  }
+
+  function mountAsViewer(): QueryClient {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(queryKeys.issue('ENG-3'), detailFor(issue(), []));
+    render(
+      <QueryClientProvider client={client}>
+        <SessionProvider userId="user_me">
+          <DeltaBridge organizationId="org_1" teamIds={[TEAM]} />
+        </SessionProvider>
+      </QueryClientProvider>,
+    );
+    return client;
+  }
+
+  function shownReminder(client: QueryClient): unknown {
+    return client.getQueryData<IssueDetail>(queryKeys.issue('ENG-3'))?.reminder;
+  }
+
+  it('shows, keeps and clears the reminder the viewer changed elsewhere', () => {
+    const client = mountAsViewer();
+
+    act(() => capturedHandler?.([reminderAction('update', 'reminder_2')]));
+    expect(shownReminder(client)).toEqual({ id: 'reminder_2', remindAt });
+
+    act(() => capturedHandler?.([reminderAction('delete', 'reminder_1')]));
+    expect(shownReminder(client)).toEqual({ id: 'reminder_2', remindAt });
+
+    act(() => capturedHandler?.([reminderAction('delete', 'reminder_2')]));
+    expect(shownReminder(client)).toBeNull();
+  });
+
+  it('ignores a reminder that belongs to somebody else', () => {
+    const client = mountAsViewer();
+
+    act(() => capturedHandler?.([reminderAction('update', 'reminder_1', 'user_other')]));
+
+    expect(shownReminder(client)).toBeUndefined();
+  });
 });

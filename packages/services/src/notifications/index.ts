@@ -1027,6 +1027,7 @@ async function enqueueSharedSlackDeliveries(
   for (const event of events) {
     if (event.source === undefined) continue;
     if (event.reason === 'access_requested' || event.reason === 'access_granted') continue;
+    if (event.type === 'reminder_due') continue;
     const sourceEventId = claimedSources.get(
       sourceIdentity(event.organizationId, event.source.sourceEventKey),
     );

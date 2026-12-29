@@ -257,6 +257,17 @@ export const attachmentSchema = z.object({
   status: z.string(),
 });
 
+export const issueReminderSchema = z.object({ id: z.string(), remindAt: z.string() });
+
+export type IssueReminder = z.infer<typeof issueReminderSchema>;
+
+export const issueReminderSavedSchema = z.object({
+  reminder: issueReminderSchema,
+  pushReady: z.boolean(),
+});
+
+export const issueReminderClearedSchema = z.object({ reminder: z.null() });
+
 export const issueDetailSchema = z.object({
   issue: issueSchema,
   descriptionHtml: z.string(),
@@ -265,6 +276,7 @@ export const issueDetailSchema = z.object({
   subIssues: z.array(issueSchema),
   parent: issueSchema.nullable().default(null),
   subscribed: z.boolean(),
+  reminder: issueReminderSchema.nullish(),
   attachments: z.array(attachmentSchema).default([]),
 });
 

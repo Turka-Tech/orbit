@@ -17,6 +17,9 @@ const deliverPendingSlackChannels = mock(() => Promise.resolve(2));
 const deliverPendingSlackTaskCaptures = mock(() => Promise.resolve({ processed: 0, replied: 0 }));
 const deliverPendingNotificationEmails = mock(() => Promise.resolve(5));
 const deliverPendingPushNotifications = mock(() => Promise.resolve(1));
+const deliverDueIssueReminders = mock(() =>
+  Promise.resolve({ delivered: 1, dropped: 0, failed: 0, actions: [] as SyncAction[] }),
+);
 const wakeDueNotificationConversations = mock(() =>
   Promise.resolve({ woken: 0, stale: 0, changes: [] }),
 );
@@ -46,6 +49,7 @@ const previousGithubPrivateKey = process.env['GITHUB_APP_PRIVATE_KEY'];
 
 mock.module('@orbit/core', () => ({
   ...core,
+  deliverDueIssueReminders,
   deliverWeeklyReports,
   deliverPendingSlackDms,
   deliverPendingSlackChannels,
@@ -102,6 +106,7 @@ beforeEach(() => {
   delete process.env['PUSH_VAPID_PUBLIC_KEY'];
   delete process.env['PUSH_VAPID_PRIVATE_KEY'];
   wakeDueNotificationConversations.mockClear();
+  deliverDueIssueReminders.mockClear();
   process.env['CRON_SECRET'] = SECRET;
   process.env['SLACK_ENABLED'] = 'true';
   process.env['GITHUB_APP_ID'] = '4514311';
@@ -134,6 +139,7 @@ describe('GET /api/cron/notifications', () => {
       providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
       slackTasks: { processed: 0, replied: 0 },
+      reminders: { delivered: 1, dropped: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -165,6 +171,7 @@ describe('GET /api/cron/notifications', () => {
       providers: { slackDms: 0, slackChannels: 0, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
       slackTasks: { processed: 0, replied: 0 },
+      reminders: { delivered: 1, dropped: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -194,6 +201,26 @@ describe('GET /api/cron/notifications', () => {
       delivered: 11,
       providers: { pushes: 1 },
     });
+  });
+
+  it('turns due reminders into notifications before the push sweep starts', async () => {
+    process.env['PUSH_VAPID_SUBJECT'] = 'mailto:notifications@example.com';
+    process.env['PUSH_VAPID_PUBLIC_KEY'] = 'A'.repeat(87);
+    process.env['PUSH_VAPID_PRIVATE_KEY'] = 'A'.repeat(43);
+    const order: string[] = [];
+    deliverDueIssueReminders.mockImplementationOnce(async () => {
+      await Bun.sleep(5);
+      order.push('reminders');
+      return { delivered: 1, dropped: 0, failed: 0, actions: [] };
+    });
+    deliverPendingPushNotifications.mockImplementationOnce(() => {
+      order.push('push');
+      return Promise.resolve(1);
+    });
+
+    await GET(request(`Bearer ${SECRET}`));
+
+    expect(order).toEqual(['reminders', 'push']);
   });
 
   it('publishes reconciliation-created inbox actions after the worker commits', async () => {
@@ -229,6 +256,7 @@ describe('GET /api/cron/notifications', () => {
       providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
       slackTasks: { processed: 0, replied: 0 },
+      reminders: { delivered: 1, dropped: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -253,6 +281,7 @@ describe('GET /api/cron/notifications', () => {
       providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
       slackTasks: { processed: 0, replied: 0 },
+      reminders: { delivered: 1, dropped: 0, failed: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: false,

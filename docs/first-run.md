@@ -44,12 +44,14 @@ required variable names and configuration status without returning secret
 values. Server-side workspace policy protects the page. A configured credential
 is not evidence of successful delivery or authentication.
 
-Set `RESEND_API_KEY` and `EMAIL_FROM` on a domain verified by Resend, then rebuild
-and redeploy. Email codes, invitations, password-reset email and email
-notifications use this provider. Without email configuration, onboarding can
-continue, but email actions are unavailable and explain what the operator must
-configure. Existing notification preferences are preserved. Configure email
-before relying on password recovery or inviting teammates.
+For local development, set `MAILPIT_API_URL=http://localhost:8025` to capture
+sign-in codes, invitations and password-reset email in Mailpit. For a deployment,
+set `RESEND_API_KEY` and `EMAIL_FROM` on a domain verified by Resend, then rebuild
+and redeploy. Email notifications use Resend. Without the applicable email
+configuration, onboarding can continue, but email actions are unavailable and
+explain what the operator must configure. Existing notification preferences are
+preserved. Configure email before relying on password recovery or inviting
+teammates.
 
 GitHub sign-in credentials are separate from the GitHub App integration.
 Configure the app credentials, callback, permissions and webhook secret before

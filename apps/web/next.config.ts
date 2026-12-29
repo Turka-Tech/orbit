@@ -41,6 +41,13 @@ export default function config(phase: string): NextConfig {
   return {
     reactStrictMode: true,
     reactCompiler: true,
+    ...(isDevServer
+      ? {
+          allowedDevOrigins: [
+            new URL(process.env['NEXT_PUBLIC_APP_URL'] ?? 'http://localhost:3000').hostname,
+          ],
+        }
+      : {}),
     ...standaloneOutputUnlessBuildingTheWorker(),
     outputFileTracingRoot: workspaceRoot,
     turbopack: {

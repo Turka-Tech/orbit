@@ -5,7 +5,9 @@ import { z } from 'zod';
 import { apiFetch } from '@/lib/query/fetcher.ts';
 
 const channelPageSchema = z.object({
-  channels: z.array(z.object({ channelId: z.string(), channelName: z.string() })),
+  channels: z.array(
+    z.object({ channelId: z.string(), channelName: z.string(), isMember: z.boolean() }),
+  ),
   nextCursor: z.string().nullable(),
 });
 

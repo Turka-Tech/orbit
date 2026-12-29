@@ -28,11 +28,23 @@ describe('deployment setup guides', () => {
       'https://orbit.example.com/api/integrations/slack/callback',
     ]);
     expect(manifest.oauth_config.scopes.bot).toEqual([...SLACK_BOT_SCOPES]);
-    expect(manifest.oauth_config.scopes.bot).toHaveLength(8);
+    expect(manifest.oauth_config.scopes.bot).toHaveLength(12);
+    expect(manifest.features.shortcuts).toEqual([
+      {
+        name: 'Create Orbit task',
+        type: 'message',
+        callback_id: 'orbit_create_task',
+        description: 'Create an Orbit task from this message and its thread',
+      },
+    ]);
+    expect(manifest.settings.interactivity).toEqual({
+      is_enabled: true,
+      request_url: 'https://orbit.example.com/api/webhooks/slack/interactions',
+    });
     expect(manifest.features.unfurl_domains).toEqual(['orbit.example.com']);
     expect(manifest.settings.event_subscriptions).toEqual({
       request_url: 'https://orbit.example.com/api/webhooks/slack',
-      bot_events: ['link_shared'],
+      bot_events: ['app_mention', 'link_shared'],
     });
     expect(manifest.settings.socket_mode_enabled).toBe(false);
     expect(manifest.settings.token_rotation_enabled).toBe(false);

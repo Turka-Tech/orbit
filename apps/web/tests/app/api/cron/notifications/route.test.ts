@@ -14,6 +14,7 @@ const publishDeltas = mock((actions: SyncAction[]) => {
 const deliverWeeklyReports = mock(() => Promise.resolve({ delivered: 0, failed: 0 }));
 const deliverPendingSlackDms = mock(() => Promise.resolve(3));
 const deliverPendingSlackChannels = mock(() => Promise.resolve(2));
+const deliverPendingSlackTaskCaptures = mock(() => Promise.resolve({ processed: 0, replied: 0 }));
 const deliverPendingNotificationEmails = mock(() => Promise.resolve(5));
 const deliverPendingPushNotifications = mock(() => Promise.resolve(1));
 const wakeDueNotificationConversations = mock(() =>
@@ -59,6 +60,9 @@ mock.module('@orbit/services', () => ({
   notificationConversationActions,
 }));
 mock.module('next/headers', () => ({ headers: () => Promise.resolve(new Headers()) }));
+mock.module('@/lib/integrations/slack-task-capture.ts', () => ({
+  deliverPendingSlackTaskCaptures,
+}));
 
 const { GET, maxDuration } = await import('../../../../../src/app/api/cron/notifications/route.ts');
 
@@ -91,6 +95,7 @@ beforeEach(() => {
   process.env['NOTIFICATION_PROVIDERS_PAUSED'] = 'false';
   deliverWeeklyReports.mockClear();
   deliverPendingSlackChannels.mockClear();
+  deliverPendingSlackTaskCaptures.mockClear();
   deliverPendingNotificationEmails.mockClear();
   deliverPendingPushNotifications.mockClear();
   delete process.env['PUSH_VAPID_SUBJECT'];
@@ -128,6 +133,7 @@ describe('GET /api/cron/notifications', () => {
       delivered: 10,
       providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
+      slackTasks: { processed: 0, replied: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -142,6 +148,7 @@ describe('GET /api/cron/notifications', () => {
     expect(deliverWeeklyReports).toHaveBeenCalledTimes(1);
     expect(deliverPendingSlackDms).toHaveBeenCalledTimes(1);
     expect(deliverPendingSlackChannels).toHaveBeenCalledTimes(1);
+    expect(deliverPendingSlackTaskCaptures).toHaveBeenCalledTimes(1);
     expect(deliverPendingNotificationEmails).toHaveBeenCalledTimes(1);
     expect(deliverPendingPushNotifications).not.toHaveBeenCalled();
     expect(reconcilePendingGithubWork).toHaveBeenCalledTimes(1);
@@ -157,6 +164,7 @@ describe('GET /api/cron/notifications', () => {
       delivered: 5,
       providers: { slackDms: 0, slackChannels: 0, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
+      slackTasks: { processed: 0, replied: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -169,6 +177,7 @@ describe('GET /api/cron/notifications', () => {
       },
     });
     expect(deliverPendingSlackDms).not.toHaveBeenCalled();
+    expect(deliverPendingSlackTaskCaptures).not.toHaveBeenCalled();
     expect(reconcilePendingGithubWork).toHaveBeenCalledTimes(1);
   });
 
@@ -219,6 +228,7 @@ describe('GET /api/cron/notifications', () => {
       delivered: 10,
       providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
+      slackTasks: { processed: 0, replied: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: true,
@@ -242,6 +252,7 @@ describe('GET /api/cron/notifications', () => {
       delivered: 10,
       providers: { slackDms: 3, slackChannels: 2, emails: 5, pushes: 0 },
       weekly: { delivered: 0, failed: 0 },
+      slackTasks: { processed: 0, replied: 0 },
       snoozes: { woken: 0, stale: 0 },
       github: {
         configured: false,

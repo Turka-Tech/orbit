@@ -1,4 +1,4 @@
-import { and, count, db, desc, eq, schema } from '@orbit/db';
+import { and, asc, db, desc, eq, schema } from '@orbit/db';
 import { notificationProviderHealth } from '@orbit/services/notifications';
 import { hasSlackBotToken } from '@orbit/services/slack/credentials';
 import { resolveSlackContext, slackUserMappingSyncReady } from '@orbit/services/slack/dispatch';
@@ -22,6 +22,13 @@ export interface IntegrationTeam {
   readonly name: string;
 }
 
+export interface SlackMemberSyncMember {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly slackDisplayName: string | null;
+}
+
 export interface SlackIntegrationSettings {
   readonly slackConnected: boolean;
   readonly slackHasToken: boolean;
@@ -39,6 +46,7 @@ export interface SlackIntegrationSettings {
     readonly eligible: number;
     readonly mapped: number;
     readonly ready: boolean;
+    readonly members: readonly SlackMemberSyncMember[];
   };
 }
 
@@ -132,30 +140,48 @@ export async function loadIntegrationSettings(principal: Principal): Promise<Int
 async function loadSlackMemberSync(
   organizationId: string,
   integrationId: string | undefined,
-): Promise<{ readonly eligible: number; readonly mapped: number }> {
-  if (integrationId === undefined) {
-    const [summary] = await db
-      .select({ eligible: count(schema.member.userId) })
-      .from(schema.member)
-      .where(eq(schema.member.organizationId, organizationId));
-    return { eligible: summary?.eligible ?? 0, mapped: 0 };
-  }
-  const [summary] = await db
+): Promise<{
+  readonly eligible: number;
+  readonly mapped: number;
+  readonly members: readonly SlackMemberSyncMember[];
+}> {
+  const memberships = await db
     .select({
-      eligible: count(schema.member.userId),
-      mapped: count(schema.slackUserMapping.id),
+      userId: schema.user.id,
+      name: schema.user.name,
+      email: schema.user.email,
     })
     .from(schema.member)
-    .leftJoin(
-      schema.slackUserMapping,
-      and(
-        eq(schema.slackUserMapping.organizationId, organizationId),
-        eq(schema.slackUserMapping.integrationId, integrationId),
-        eq(schema.slackUserMapping.userId, schema.member.userId),
-      ),
-    )
-    .where(eq(schema.member.organizationId, organizationId));
-  return { eligible: summary?.eligible ?? 0, mapped: summary?.mapped ?? 0 };
+    .innerJoin(schema.user, eq(schema.user.id, schema.member.userId))
+    .where(eq(schema.member.organizationId, organizationId))
+    .orderBy(asc(schema.user.name), asc(schema.user.email));
+  const mappings =
+    integrationId === undefined
+      ? []
+      : await db
+          .select({
+            userId: schema.slackUserMapping.userId,
+            slackDisplayName: schema.slackUserMapping.slackDisplayName,
+          })
+          .from(schema.slackUserMapping)
+          .where(
+            and(
+              eq(schema.slackUserMapping.organizationId, organizationId),
+              eq(schema.slackUserMapping.integrationId, integrationId),
+            ),
+          );
+  const mappingByUserId = new Map(
+    mappings.map((mapping) => [mapping.userId, mapping.slackDisplayName]),
+  );
+  const members = memberships.map((membership) => ({
+    ...membership,
+    slackDisplayName: mappingByUserId.get(membership.userId) ?? null,
+  }));
+  return {
+    eligible: members.length,
+    mapped: members.filter((member) => member.slackDisplayName !== null).length,
+    members,
+  };
 }
 
 export interface GithubDeliveryView {

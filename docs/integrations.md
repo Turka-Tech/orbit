@@ -133,10 +133,14 @@ Configure the app with the OAuth redirect URL for your deployment:
 https://orbit.example.com/api/integrations/slack/callback
 ```
 
-Request exactly these eight Bot Token Scopes:
+Request these Bot Token Scopes:
 
+- `commands`
+- `app_mentions:read`
 - `channels:read`
+- `channels:history`
 - `groups:read`
+- `groups:history`
 - `chat:write`
 - `links:read`
 - `links:write`
@@ -150,10 +154,17 @@ The webhook request URL is:
 https://orbit.example.com/api/webhooks/slack
 ```
 
-Subscribe the bot to `link_shared` and add only your Orbit deployment hostname,
-such as `orbit.example.com`, under Link unfurling. Slack requires an app
-reinstall when unfurl domains change. Use Slack's HTTP Events API, not Socket
-Mode. Orbit does not require slash commands or interactive issue mutations.
+Enable Interactivity and set its request URL to:
+
+```text
+https://orbit.example.com/api/webhooks/slack/interactions
+```
+
+Subscribe the bot to `app_mention` and `link_shared`, and add only your Orbit
+deployment hostname, such as `orbit.example.com`, under Link unfurling. Slack
+requires an app reinstall when scopes or unfurl domains change. Use Slack's HTTP
+Events API, not Socket Mode. The manifest also registers the **Create Orbit
+task** message shortcut.
 
 Activate public distribution in Slack before enabling Orbit's global gate. A
 private Slack app can be installed only in its development workspace, so public
@@ -168,20 +179,61 @@ OAuth.
    signing secret.
 2. Store the new `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` as sensitive
    deployment values, configure `SLACK_CLIENT_ID`, and apply the database
-   migration that enforces unique Slack workspace ownership.
+   migrations for Slack workspace ownership and durable task capture.
 3. Deploy the Slack-capable code while the global gate remains false. Verify
    the deployment and migration before changing Slack's public availability.
 4. Configure the OAuth redirect URL, bot scopes, Events API request URL,
-   `link_shared` subscription, and unfurl domain in Slack. Reinstall the app if
-   Slack requires it after a scope or domain change, then activate public
+   Interactivity request URL, message shortcut, `app_mention` and `link_shared`
+   subscriptions, and unfurl domain in Slack. Reinstall the app if Slack
+   requires it after a scope or domain change, then activate public
    distribution.
 5. Set `SLACK_ENABLED=true` and redeploy. This enables Slack for every current
    and future Orbit organization, so treat it as a global release rather than a
    workspace-specific setting.
 6. As a manager in a test Orbit organization, complete OAuth from **Settings**,
-   **Integrations**. Invite the Orbit bot to a controlled Slack channel, map the
-   channel to an Orbit team or the explicit workspace-wide scope, then test an
-   outbound notification and an issue-link unfurl before announcing support.
+   **Integrations**. Invite the Orbit app to a controlled Slack channel. From a
+   message menu, choose **Create Orbit task**, then in an existing thread reply
+   with `@Orbit create task`. Confirm both task replies appear in the source
+   thread. Also test an outbound notification and an issue-link unfurl before
+   announcing support.
+
+### Create a task from a Slack message
+
+Orbit supports Slack's **Create Orbit task** message shortcut and the
+`@Orbit create task` thread command. The menu action uses the selected message.
+The thread command uses the most recent human message before the command. Orbit
+puts only that message in the task description and adds a link to its Slack
+thread. Standard Slack emoji shortcodes become Unicode emoji in task titles and
+descriptions. Orbit uses the channel name as the project name and creates or
+reuses that project when the first task is saved. Orbit uses the creator's first
+accessible team by default, even when they belong to multiple teams. If Orbit
+cannot infer a title, it asks for one in a form and lists accessible teams with
+the first selected. The task starts in the selected team's initial workflow
+state, usually Triage. Any other mention of Orbit gets a short usage hint in
+that message's thread.
+
+Orbit assigns the task to the first mentioned Slack user who has a verified
+Orbit account and access to the selected team. Orbit supports one assignee. If
+no mentioned user can be matched, the task is created unassigned and the thread
+reply explains why. Without a mention, the task is assigned to its creator.
+Orbit records the Slack user who started capture as the task creator, never the
+Slack app installer.
+Members can create through Slack without receiving portal issue creation
+permission. A Slack user must sign in to Orbit with a verified matching email
+and belong to the connected Orbit workspace before they can create tasks.
+
+Every completed attempt gets a reply in the source Slack thread. Successful
+replies include **Copy URL** and **View task**. Copy URL posts the task address
+privately to the Slack user who clicked it. Failed task creation also gets a
+thread reply. Orbit persists task results and retries a Slack reply if Slack is
+temporarily unavailable.
+
+Inviting Orbit to a channel in Slack is enough for task capture. No channel
+mapping in Orbit is needed. For private channels, invite Orbit from Slack before
+using task capture there.
+
+For the step-by-step developer flow and examples, see
+[Slack message to Orbit task](slack-task-capture.md).
 
 Do not set `SLACK_ENABLED=true` before the migration, dark deployment,
 credential rotation, Slack configuration, and public distribution are
@@ -257,9 +309,12 @@ Notification email is queued and sent only to the recipient's current verified
 address after checking preferences and subject access again. Retries reuse an
 encrypted frozen payload and the same Resend idempotency key. Unknown outcomes
 stop before the provider's idempotency window expires. Digests are not included.
-Transactional sign-in and invitation email retains its existing delivery path.
+Transactional sign-in, invitation and password-reset email uses Resend in
+deployments and Mailpit during local development when configured.
 
-Orbit sends through [Resend](https://resend.com) only.
+Deployed email and email notifications use [Resend](https://resend.com). For
+local development, Orbit can send sign-in codes, invitations and password
+resets to Mailpit's HTTP API so they can be inspected without a Resend key.
 
 ```bash
 RESEND_API_KEY=re_...
@@ -267,7 +322,9 @@ EMAIL_FROM="Orbit <orbit@example.com>"
 ```
 
 `EMAIL_FROM` must be on a domain verified in Resend. If it is not, every send
-fails, including sign-in codes and invitations.
+fails, including deployed sign-in codes and invitations. For local Mailpit, set
+`MAILPIT_API_URL=http://localhost:8025`. This setting is ignored outside local
+development.
 
 See [Inbox conversations](features/inbox.md) for notification categories,
 worker diagnostics, migration order and rollback switches.

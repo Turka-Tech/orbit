@@ -1,5 +1,5 @@
 import { assertCan, type Principal } from '@orbit/shared/policy';
-import { emailConfigured } from '@orbit/shared/utils';
+import { emailConfigured, mailpitConfigured } from '@orbit/shared/utils';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -48,6 +48,7 @@ export function deploymentStatus(
   assertCan(principal, 'org:manage');
   const password = ['true', '1'].includes(environment['ORBIT_PASSWORD_AUTH'] ?? '');
   const email = emailConfigured(environment);
+  const localMailpit = mailpitConfigured(environment);
   const google = configured(environment, ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']);
   const github = configured(environment, ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET']);
   const selfHosted = environment['ORBIT_SELF_HOSTED'] === 'true';
@@ -67,7 +68,10 @@ export function deploymentStatus(
     {
       id: 'authentication',
       title: 'First sign-in',
-      status: password || email || google || github ? 'Configured' : 'Needs configuration',
+      status:
+        password || email || localMailpit || google || github
+          ? 'Configured'
+          : 'Needs configuration',
       description:
         'Use password sign-up, Google, GitHub, or an email code to create an account. Passkeys can be registered after sign-in. Creating a workspace makes you its admin; it does not grant server administration.',
       variables: [
@@ -81,10 +85,11 @@ export function deploymentStatus(
     {
       id: 'email',
       title: 'Email delivery',
-      status: email ? 'Configured' : 'Needs configuration',
-      description:
-        'Resend delivers sign-in codes, invitations, password resets and email notifications. Verify the sender domain in Resend and complete a real delivery test. Configuration alone does not confirm delivery.',
-      variables: ['RESEND_API_KEY', 'EMAIL_FROM'],
+      status: email || localMailpit ? 'Configured' : 'Needs configuration',
+      description: localMailpit
+        ? 'Mailpit captures sign-in codes, invitations and password resets during local development. Resend is still needed for email notifications and deployed email.'
+        : 'Resend delivers sign-in codes, invitations, password resets and email notifications. Verify the sender domain in Resend and complete a real delivery test. Configuration alone does not confirm delivery.',
+      variables: localMailpit ? ['MAILPIT_API_URL'] : ['RESEND_API_KEY', 'EMAIL_FROM'],
     },
     {
       id: 'registration',

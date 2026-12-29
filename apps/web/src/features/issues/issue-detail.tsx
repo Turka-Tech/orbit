@@ -30,6 +30,7 @@ import { DELETE_ISSUE_BINDING, useIssueDeletion } from './issue-deletion.tsx';
 import { IssuePicker } from './issue-picker.tsx';
 import { IssueProperties } from './issue-properties.tsx';
 import { IssueRelations } from './issue-relations.tsx';
+import { IssueReminderMenu } from './issue-reminder.tsx';
 import { PriorityGlyph } from './priority-glyph.tsx';
 import { useRecordOpenedIssue } from './recent-issues.ts';
 import { StateGlyph } from './state-glyph.tsx';
@@ -352,7 +353,7 @@ export function IssueDetailView({
         className="min-h-0 min-w-0 flex-none lg:flex-1 lg:overflow-y-auto"
         data-testid="issue-detail-main"
       >
-        <header className="flex items-center gap-2 border-border border-b px-5 py-2.5">
+        <header className="@container flex items-center gap-2 border-border border-b px-5 py-2.5">
           <span data-numeric className="text-2xs text-faint">
             {issue.identifier}
           </span>
@@ -363,7 +364,7 @@ export function IssueDetailView({
             </span>
           )}
           <PriorityGlyph priority={issue.priority} />
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-1 @md:gap-3">
             <IssueCopyActions issue={issue} />
             <ViewerPresence issueId={issue.id} />
             <Button
@@ -379,8 +380,16 @@ export function IssueDetailView({
               ) : (
                 <BellOff className="size-3.5" aria-hidden="true" />
               )}
-              {isSubscribed ? 'Subscribed' : 'Subscribe'}
+              <span className="sr-only @md:not-sr-only">
+                {isSubscribed ? 'Subscribed' : 'Subscribe'}
+              </span>
             </Button>
+            <IssueReminderMenu
+              issueId={issue.id}
+              reminder={detail.data.reminder}
+              disabled={detail.isPlaceholderData}
+              hotkeyPriority={hotkeyPriority}
+            />
             <IssueActionsMenu issue={issue} onDeleted={leave} />
           </div>
         </header>

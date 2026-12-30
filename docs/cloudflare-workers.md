@@ -10,6 +10,10 @@ This page covers what the Worker is made of, how to run it locally, how to
 deploy it with Workers Builds, how pull request previews work, and what to check
 before pointing a domain at it.
 
+The Worker build uploads source maps with file names and line mappings. It omits
+embedded source text to stay under Cloudflare's 15 MiB compressed map limit.
+Use the deployed commit to look up the source at a reported location.
+
 ## What changes on Workers
 
 | Concern | Node (Docker) | Workers |
@@ -147,14 +151,16 @@ Three things keep the round trips down, and all three matter:
   opens a new connection for every request. Drizzle parses and writes array
   columns itself, so nothing is lost. Raw SQL on a request path must not pass
   a JavaScript array as a parameter or expect one back.
-- **The Workers build sends a parameterised query in one round trip.** As
-  shipped, the driver waits for the server to describe each statement a
-  connection has not seen before it binds any string parameter, which doubles
-  every query on a fresh connection. `apps/web/vite.config.ts` rewrites that one
-  decision in the driver's connection module so a pool that does not fetch
-  types sends strings as text in the same round trip as the parse and describe,
-  as the driver already does for numbers. A query with a `Date`, boolean,
-  `Buffer` or array parameter still waits for the description. The build checks
+- **The Workers build can send string parameters in one round trip.**
+  `apps/web/vite.config.ts` rewrites the driver's connection module so a
+  pool with type fetching disabled sends strings as text alongside parse
+  and describe. Postgres.js 4.3 caches parameter types by SQL text in the
+  pool, shared across its connections. Orbit opens a new pool per request,
+  so the first query with an untyped number such as a bound `LIMIT` can
+  still cost an extra round trip on every request. Repeating that SQL in
+  the same pool can bind finite numbers early once the description arrives.
+  A query with a `Date`, boolean, `Buffer` or array parameter still waits
+  for the description. The build checks
   the installed driver before rewriting it and verifies the resulting condition
   in the compiled server bundle.
 
@@ -193,7 +199,7 @@ the `colo` line.
 | Limit | Value | Where Orbit stands |
 | --- | --- | --- |
 | Worker size | 64 MiB uncompressed | about 18 MiB |
-| Sourcemaps | 15 MiB gzipped | about 5 MiB. `vite.config.ts` turns them off for the `ssr` bundle, which would add over 9 MiB, so errors thrown while server-rendering client components have minified stack traces |
+| Sourcemaps | 15 MiB gzipped | about 6 MiB. `vite.config.ts` leaves embedded source text out of them, which keeps every bundle's map, `ssr` included, within the limit |
 | Startup | 1 second | about 0.7 seconds, measured by a deploy |
 | CPU per request | 10 ms on Workers Free. On Workers Paid, 30 seconds default, 5 minutes with `limits.cpu_ms` | the top level and `env.production` set no limit, so they deploy on Workers Free |
 | CPU per cron run | 10 ms on Workers Free, 30 seconds on Workers Paid for schedules under an hour | the minute crons wait on IO |

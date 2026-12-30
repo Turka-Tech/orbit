@@ -11,7 +11,7 @@ import {
 } from '@orbit/core';
 import { and, db, eq, gt, isNotNull, isNull, schema, type Transaction } from '@orbit/db';
 import { isDomainError } from '@orbit/shared/errors';
-import { randomUUIDv7 } from '@orbit/shared/utils';
+import { randomUUIDv7, withDatabaseLogBoundary } from '@orbit/shared/utils';
 import {
   type McpTokenRequest,
   mcpAuthorizationCodeSchema,
@@ -26,14 +26,16 @@ import {
 } from '@orbit/shared/validators';
 import { toNextJsHandler } from 'better-auth/next-js';
 import { decodeJwt } from 'jose';
+import { authHttpHandler } from '@/lib/auth/logging.ts';
 import { providerClientRequest } from '@/lib/auth/mcp-client-auth.ts';
 import { providerTokenHash } from '@/lib/auth/mcp-provider.ts';
 import { isSafeMcpRedirectUri } from '@/lib/auth/mcp-redirect-uri.ts';
+import { forwardRequest } from '@/lib/auth/request-forwarding.ts';
 import { auth, MCP_TOKEN_RATE_LIMIT_PROBE_HEADER } from '@/lib/auth/server.ts';
 import { withSocketRevocation } from '@/lib/auth/sign-out.ts';
 import { mcpServerUrl, serverEnv } from '@/lib/env.ts';
 
-const handlers = toNextJsHandler(auth.handler);
+const handlers = toNextJsHandler(authHttpHandler(auth.handler));
 const providerResource = oauthProviderResourceClient(auth).getActions();
 
 const MCP_AUTHORIZE_PATH = '/api/auth/mcp/authorize';
@@ -130,7 +132,7 @@ async function normalizeRevocationResponse(response: Response): Promise<Response
 async function revokeMcpCredential(request: Request): Promise<Response> {
   const url = new URL(request.url);
   url.pathname = '/api/auth/oauth2/revoke';
-  const original = new Request(url, request.clone());
+  const original = await forwardRequest(url, request.clone());
   if (
     request.headers.get('content-type')?.split(';')[0]?.trim() !==
     'application/x-www-form-urlencoded'
@@ -842,14 +844,14 @@ export function GET(request: Request): Promise<Response> | Response {
   }
   if (url.pathname.startsWith('/api/auth/mcp/')) {
     url.pathname = url.pathname.replace('/api/auth/mcp/', '/api/auth/oauth2/');
-    return providerAuthorizationResponse(new Request(url, request));
+    return forwardRequest(url, request).then(providerAuthorizationResponse);
   }
   if (url.pathname === '/api/auth/oauth2/authorize')
-    return providerAuthorizationResponse(new Request(url, request));
-  return handlers.GET(new Request(url, request));
+    return forwardRequest(url, request).then(providerAuthorizationResponse);
+  return forwardRequest(url, request).then((forwarded) => handlers.GET(forwarded));
 }
 
-export function POST(request: Request): Promise<Response> {
+function postAuthResponse(request: Request): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/api/auth/oauth2/revoke' || url.pathname === '/api/auth/mcp/revoke') {
     return revokeMcpCredential(request);
@@ -859,7 +861,13 @@ export function POST(request: Request): Promise<Response> {
   }
   if (url.pathname.startsWith('/api/auth/mcp/')) {
     url.pathname = url.pathname.replace('/api/auth/mcp/', '/api/auth/oauth2/');
-    return withSocketRevocation(new Request(url, request), handlers.POST);
+    return forwardRequest(url, request).then((forwarded) =>
+      withSocketRevocation(forwarded, handlers.POST),
+    );
   }
   return withSocketRevocation(request, handlers.POST);
+}
+
+export function POST(request: Request): Promise<Response> {
+  return withDatabaseLogBoundary(() => postAuthResponse(request));
 }

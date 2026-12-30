@@ -5,12 +5,11 @@ import { emailConfigured } from '@orbit/shared/utils';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { APIError } from 'better-auth/api';
 import { ToastProvider } from '@/components/ui/toast.tsx';
-import { auth } from '@/lib/auth/server.ts';
+import { auth, enabledSocialProviders } from '@/lib/auth/server.ts';
 
 const nextHeaders = { ...(await import('next/headers')) };
 const nextNavigation = { ...(await import('next/navigation')) };
 const authClientModule = { ...(await import('@/lib/auth/client.ts')) };
-const authServerModule = { ...(await import('@/lib/auth/server.ts')) };
 const toastModule = { ...(await import('@/components/ui/toast.tsx')) };
 const userIds: string[] = [];
 let requestHeaders = new Headers();
@@ -150,10 +149,8 @@ describe('SessionsPage', () => {
   it('keeps provider success and cancellation callbacks on Sessions', async () => {
     await signIn(25);
     const social = mock(() => Promise.resolve({ error: null }));
-    mock.module('@/lib/auth/server.ts', () => ({
-      ...authServerModule,
-      enabledSocialProviders: ['google'],
-    }));
+    const providers = enabledSocialProviders as string[];
+    const configuredProviders = providers.splice(0, providers.length, 'google');
     mock.module('@/lib/auth/client.ts', () => ({ authClient: { signIn: { social } } }));
     try {
       render(
@@ -170,7 +167,7 @@ describe('SessionsPage', () => {
         }),
       );
     } finally {
-      mock.module('@/lib/auth/server.ts', () => authServerModule);
+      providers.splice(0, providers.length, ...configuredProviders);
       mock.module('@/lib/auth/client.ts', () => authClientModule);
     }
   });

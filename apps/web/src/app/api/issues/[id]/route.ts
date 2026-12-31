@@ -12,8 +12,20 @@ import {
 } from '@orbit/core';
 import { db } from '@orbit/db';
 import { renderMarkdown } from '@orbit/services/markdown';
-import { issueRefSchema, paginationSchema } from '@orbit/shared/validators';
-import { handle, publish, readJson, searchParamsOf } from '@/lib/api/handler.ts';
+import {
+  issueRefSchema,
+  MOBILE_AUTH_READ_SCOPE,
+  MOBILE_AUTH_WRITE_SCOPE,
+  mobileIssueStatusUpdateSchema,
+  paginationSchema,
+} from '@orbit/shared/validators';
+import {
+  handle,
+  handleWithMobileAuth,
+  publish,
+  readJson,
+  searchParamsOf,
+} from '@/lib/api/handler.ts';
 import { attachIssueDecorations } from '@/lib/api/issues.ts';
 
 interface RouteContext {
@@ -26,7 +38,7 @@ const SUB_ISSUE_LIMIT = 50;
 export async function GET(request: Request, context: RouteContext): Promise<Response> {
   const { id } = await context.params;
   const query = paginationSchema.parse(searchParamsOf(request));
-  return await handle(async (principal) => {
+  return await handleWithMobileAuth(request, MOBILE_AUTH_READ_SCOPE, async (principal) => {
     const row = await getIssue(principal, id);
     const [issue] = await attachIssueDecorations([row], principal.organizationId);
     const [activityPage, subPage, subscribers, parentRow, reminder] = await Promise.all([
@@ -73,12 +85,17 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   const { id } = await context.params;
   const body = await readJson(request);
-  return await handle(async (principal) => {
-    const result = await updateIssue(principal, id, body);
-    await publish(result.actions);
-    const [issue] = await attachIssueDecorations([result.issue], principal.organizationId);
-    return { issue };
-  });
+  return await handleWithMobileAuth(
+    request,
+    MOBILE_AUTH_WRITE_SCOPE,
+    async (principal, isMobile) => {
+      const input = isMobile ? mobileIssueStatusUpdateSchema.parse(body) : body;
+      const result = await updateIssue(principal, id, input);
+      await publish(result.actions);
+      const [issue] = await attachIssueDecorations([result.issue], principal.organizationId);
+      return { issue };
+    },
+  );
 }
 
 export async function DELETE(_request: Request, context: RouteContext): Promise<Response> {

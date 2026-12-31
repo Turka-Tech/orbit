@@ -6,6 +6,7 @@ export {
   prepareAgentMcpGrant,
 } from './auth/agent-identity-service.ts';
 export * from './auth/mcp-token.ts';
+export * from './auth/mobile-auth.ts';
 export * from './auth/rate-limit-storage.ts';
 export * from './content/attachment-service.ts';
 export * from './content/comment-service.ts';

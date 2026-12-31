@@ -1,5 +1,7 @@
+import { verifyMobileAccessToken } from '@orbit/core';
 import {
   conflict,
+  forbidden,
   internal,
   isDomainError,
   notFound,
@@ -120,6 +122,35 @@ export async function handle<T>(run: (principal: Principal) => Promise<T>): Prom
   return await handleRoute(async () => {
     const context = await apiContext();
     return await run(context.principal);
+  });
+}
+
+export async function handleWithMobileAuth<T>(
+  request: Request,
+  requiredScope: string,
+  run: (principal: Principal, isMobile: boolean) => Promise<T>,
+): Promise<Response> {
+  return await handleRoute(async () => {
+    const authorization = request.headers.get('authorization');
+    if (authorization === null) {
+      const context = await apiContext();
+      return await run(context.principal, false);
+    }
+    const token = /^Bearer ([^\s]+)$/i.exec(authorization)?.[1];
+    if (token === undefined) throw unauthorized();
+    const mobile = await verifyMobileAccessToken(token);
+    if (!mobile.scopes.includes(requiredScope)) {
+      throw forbidden('This mobile credential does not include the required permission.');
+    }
+    const membership = await resolveMembership(mobile.userId, mobile.activeOrganizationId);
+    if (membership === null) throw unauthorized('You are not a member of any workspace.');
+    const context: ApiContext = {
+      ...membership,
+      userName: mobile.userName,
+      userEmail: mobile.userEmail,
+    };
+    assertWorkspaceAvailable(context, {});
+    return await run(context.principal, true);
   });
 }
 

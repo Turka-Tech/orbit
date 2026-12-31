@@ -21,6 +21,7 @@ export * from './issue-response.ts';
 export * from './label.ts';
 export * from './mcp.ts';
 export * from './milestone.ts';
+export * from './mobile-auth.ts';
 export * from './notification.ts';
 export * from './notification-provider.ts';
 export * from './onboarding.ts';

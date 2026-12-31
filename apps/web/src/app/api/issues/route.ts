@@ -1,12 +1,22 @@
 import { createIssue, listIssues } from '@orbit/core';
-import { issueFilterSchema, paginationSchema } from '@orbit/shared/validators';
-import { handle, publish, readJson, searchParamsOf } from '@/lib/api/handler.ts';
+import {
+  issueFilterSchema,
+  MOBILE_AUTH_READ_SCOPE,
+  paginationSchema,
+} from '@orbit/shared/validators';
+import {
+  handle,
+  handleWithMobileAuth,
+  publish,
+  readJson,
+  searchParamsOf,
+} from '@/lib/api/handler.ts';
 import { attachIssueDecorations } from '@/lib/api/issues.ts';
 
 const listSchema = issueFilterSchema.extend(paginationSchema.shape);
 
 export async function GET(request: Request): Promise<Response> {
-  return await handle(async (principal) => {
+  return await handleWithMobileAuth(request, MOBILE_AUTH_READ_SCOPE, async (principal) => {
     const filter = listSchema.parse(searchParamsOf(request));
     const page = await listIssues(principal, filter);
     return {

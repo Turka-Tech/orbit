@@ -1,12 +1,17 @@
 import { createComment, listComments } from '@orbit/core';
 import { renderMarkdown } from '@orbit/services/markdown';
-import { commentQuerySchema, paginationSchema } from '@orbit/shared/validators';
-import { handle, publish, readJson, searchParamsOf } from '@/lib/api/handler.ts';
+import {
+  commentQuerySchema,
+  MOBILE_AUTH_READ_SCOPE,
+  MOBILE_AUTH_WRITE_SCOPE,
+  paginationSchema,
+} from '@orbit/shared/validators';
+import { handleWithMobileAuth, publish, readJson, searchParamsOf } from '@/lib/api/handler.ts';
 
 const commentListQuerySchema = commentQuerySchema.extend(paginationSchema.shape);
 
 export async function GET(request: Request): Promise<Response> {
-  return await handle(async (principal) => {
+  return await handleWithMobileAuth(request, MOBILE_AUTH_READ_SCOPE, async (principal) => {
     const query = commentListQuerySchema.parse(searchParamsOf(request));
     const page = await listComments(principal, query.issueId, query);
     return {
@@ -22,7 +27,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request);
-  return await handle(async (principal) => {
+  return await handleWithMobileAuth(request, MOBILE_AUTH_WRITE_SCOPE, async (principal) => {
     const { issueId } = commentQuerySchema.parse(searchParamsOf(request));
     const created = await createComment(principal, issueId, body);
     await publish(created.actions);

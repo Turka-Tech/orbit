@@ -18,7 +18,7 @@ import {
   signInCodeEmail,
 } from '@orbit/services/email';
 import { DomainError } from '@orbit/shared/errors';
-import { signInCodeRequestSchema } from '@orbit/shared/validators';
+import { MOBILE_AUTH_OTP_TTL_SECONDS, signInCodeRequestSchema } from '@orbit/shared/validators';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
@@ -279,6 +279,9 @@ export const auth = betterAuth({
     passkey({ rpName: 'Orbit' }),
     emailOTP({
       storeOTP: 'hashed',
+      otpLength: 6,
+      expiresIn: MOBILE_AUTH_OTP_TTL_SECONDS,
+      allowedAttempts: 3,
       sendVerificationOTP: async ({ email, otp, type }, context) => {
         if (isDevLoginRequest(context)) return;
         if (type !== 'sign-in') return;
